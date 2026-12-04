@@ -34,6 +34,7 @@ import {
   DAY,
   EVENTS,
   eventItem,
+  githubRepo,
   HOUR,
   headRefOf,
   MAIL,
@@ -109,7 +110,10 @@ async function demoRun(command: string, args: string[]) {
           path: `/demo/${name}`,
           kind: 'git',
           displayName: name,
-          gitRemoteIdentity: { canonicalKey: `github.com/northwind/${name}`, remoteName: 'origin' },
+          gitRemoteIdentity: {
+            canonicalKey: `github.com/${githubRepo(name)}`,
+            remoteName: 'origin',
+          },
         })),
       },
     });

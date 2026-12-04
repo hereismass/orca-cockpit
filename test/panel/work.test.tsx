@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bots } from '../../plugin/panel/model/bots';
 import type { JsonItem } from '../../plugin/panel/model/contract';
+import { byRepo, workGroups, workspaceInGroup } from '../../plugin/panel/model/repos';
 import { reviewState } from '../../plugin/panel/model/review';
 import { reviewRequests } from '../../plugin/panel/model/view';
 import { myWork, rowWorkspaces, type WorkRow, workLists } from '../../plugin/panel/model/work';
@@ -421,6 +422,32 @@ describe('main checkouts in My work', () => {
       }),
     ];
     expect(myWork(items).rows.map(shape)).toEqual([['Deps', 'acme/widgets#10: main']]);
+  });
+});
+
+describe('repository headings', () => {
+  it('names a repository after its Orca project in both sections, its main checkout under it, whatever its GitHub name', () => {
+    // The clone's folder, and so the Orca project, kept its name when the repository was renamed.
+    const repo = 'acme/orca-widgets';
+    const items = [
+      pr('pr_to_review', repo, 5),
+      pr('pr_waiting', 'acme/gadgets', 3),
+      workspace('main', { isMain: true, branch: 'main', repository: repo }),
+      // New since the last full sync: no repository read yet, only Orca's link.
+      workspace('feat', { linkedPr: { number: 2, url: url(repo, 2), state: 'merged' } }),
+    ];
+    const { reviews, work } = lists(items);
+    const groups = workGroups([...work.rows, ...work.hidden], [], work.projects);
+    expect(groups.map((g) => [g.name, g.rows.length])).toEqual([
+      ['widgets', 2],
+      ['gadgets', 1],
+    ]);
+    expect(byRepo(reviews, (p) => p.repo, work.projects).map((g) => g.name)).toEqual(['widgets']);
+    // The heading names their project: no tag repeats it.
+    const [own] = groups;
+    expect(own?.rows.flatMap(rowWorkspaces).every((w) => workspaceInGroup(w, own ?? null))).toBe(
+      true,
+    );
   });
 });
 

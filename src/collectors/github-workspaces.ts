@@ -20,12 +20,14 @@ import {
  * the pull request that contains its commit.
  * Every workspace is looked up in one GraphQL call (one per 20 lookups), not one call each,
  * along with the pull requests of `also` (the tickets' linked ones, `github-linked.ts`).
+ * A main checkout, or a workspace on its default branch, is not asked about: its item holds only
+ * its `origin` repository, read with git, so that My work can group it with its repository.
  */
 
 const FIELDS =
   'number title url state isDraft createdAt updatedAt mergedAt closedAt headRefName headRefOid baseRefName repository { nameWithOwner } headRepository { nameWithOwner }';
 
-type Lookup = 'linked' | 'branch' | 'commit';
+type Lookup = 'linked' | 'branch' | 'commit' | 'none';
 
 export interface WorkspaceLookups {
   items: ItemInput[];
@@ -73,12 +75,21 @@ export async function lookupWorkspaces(
     const target = targetOf(ws.data);
     return target.by === 'none' ? [] : [{ ws, target }];
   });
-  const [origins, heads] = await Promise.all([
+  const originOnly = workspaces.filter((ws) => {
+    const target = targetOf(ws.data);
+    return target.by === 'none' && target.reason !== 'not_git';
+  });
+  const [origins, heads, onlyOrigins] = await Promise.all([
     mapLimited(toLookUp, (c) => remoteRepo(ctx, c.ws, remotes)),
     mapLimited(toLookUp, (c) =>
       c.target.by === 'commit' ? headOf(ctx, c.ws) : Promise.resolve(null),
     ),
+    mapLimited(originOnly, (ws) => remoteRepo(ctx, ws, remotes)),
   ]);
+  originOnly.forEach((ws, i) => {
+    const origin = onlyOrigins[i];
+    if (origin) items.push(originItem(ws, origin));
+  });
   const plans: Plan[] = toLookUp.map(({ ws, target }, i) => {
     const origin = origins[i] ?? null;
     if (target.by === 'commit') {
@@ -290,6 +301,19 @@ function noPrItem(ws: ItemRow, repo: string): ItemInput {
     url: null,
     state: 'none',
     data: { ...b.data, ...empty(repo, null), reason: null },
+  };
+}
+
+/** A workspace GitHub is not asked about (`targetOf`): only its repository. */
+function originItem(ws: ItemRow, origin: string): ItemInput {
+  const b = base(ws, 'none', null);
+  return {
+    id: b.id,
+    kind: b.kind,
+    title: `${ws.title}: not looked up`,
+    url: null,
+    state: 'none',
+    data: { ...b.data, ...empty(null, null), reason: null, origin },
   };
 }
 

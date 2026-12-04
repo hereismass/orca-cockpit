@@ -98,7 +98,15 @@ export const WORK_TASKS: TaskRow[] = [
   // Nothing linked yet: Start work.
   [26, 'Date picker: allow typing a date', 'Not started', 'to_do', 'Atlas', 'ATL-52', null],
   // A pull request and no workspace.
-  [7, 'Sign release tarballs', 'In review', 'in_progress', 'Tools', 'TL-8', 'northwind/tools#22'],
+  [
+    7,
+    'Sign release tarballs',
+    'In review',
+    'in_progress',
+    'Tools',
+    'TL-8',
+    'northwind/build-tools#22',
+  ],
   // Three pull requests: one open, one draft, one merged with its workspace left.
   [
     2,
@@ -132,12 +140,20 @@ export const WORK_TASKS: TaskRow[] = [
   [30, 'Popover: close on Escape', 'Ready for dev', 'to_do', 'Ledger', 'LED-88', null],
   [52, 'Tooltip focus ring in high contrast', 'Ready for dev', 'to_do', 'Ledger', 'LED-91', null],
   // Its pull request merged and no workspace left: GitHub's answer, a `linked_pr`.
-  [40, 'Lint the changelog', 'In review', 'in_progress', 'Tools', 'TL-5', 'northwind/tools#18'],
+  [
+    40,
+    'Lint the changelog',
+    'In review',
+    'in_progress',
+    'Tools',
+    'TL-5',
+    'northwind/build-tools#18',
+  ],
 ];
 
 /** The `linked_pr` items: GitHub's state of pull requests tickets link to, not followed as open. */
 export function linkedItems(): ItemInput[] {
-  const merged = ['northwind/tools#18', 'northwind/tools#21', 'northwind/atlas#410'];
+  const merged = ['northwind/build-tools#18', 'northwind/build-tools#21', 'northwind/atlas#410'];
   return merged.map((ref) => {
     const [repo, number] = ref.split('#') as [string, string];
     return {

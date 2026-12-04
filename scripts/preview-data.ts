@@ -67,7 +67,7 @@ export const TO_REVIEW: Pr[] = [
     conflict: true,
   },
   {
-    repo: 'northwind/tools',
+    repo: 'northwind/build-tools',
     number: 19,
     title: 'Lint markdown in CI',
     author: 'sol-v',
@@ -78,7 +78,7 @@ export const TO_REVIEW: Pr[] = [
   },
   // Two more than To review shows at first: its "Show 2 more".
   {
-    repo: 'northwind/tools',
+    repo: 'northwind/build-tools',
     number: 23,
     title: 'Pin the formatter version',
     author: 'jun-p',
@@ -132,7 +132,7 @@ export const MINE: Pr[] = [
     checks: 'failure',
   },
   {
-    repo: 'northwind/tools',
+    repo: 'northwind/build-tools',
     number: 22,
     title: 'Release script: sign the tarball',
     author: 'me',
@@ -285,7 +285,7 @@ export const WORKSPACES: Ws[] = [
   {
     name: 'sign-tarball',
     project: 'tools',
-    pr: { repo: 'northwind/tools', number: 21, state: 'merged', title: 'Sign the tarball' },
+    pr: { repo: 'northwind/build-tools', number: 21, state: 'merged', title: 'Sign the tarball' },
     active: 4 * DAY,
   },
   {
@@ -357,6 +357,13 @@ export const WORKSPACES: Ws[] = [
   ...WORK_WORKSPACES,
 ];
 
+/**
+ * A project's repository on GitHub. The tools clone kept its folder's name, which Orca names the
+ * project after, when the repository was renamed on GitHub: its heading still says `tools`.
+ */
+export const githubRepo = (project: string) =>
+  `northwind/${project === 'tools' ? 'build-tools' : project}`;
+
 export function workspaceItem(w: Ws): ItemInput {
   const prUrl = w.pr ? `https://github.com/${w.pr.repo}/pull/${w.pr.number}` : null;
   const id = `repo-demo::/demo/${w.project}/${w.name}`;
@@ -370,8 +377,8 @@ export function workspaceItem(w: Ws): ItemInput {
     data: {
       worktreeId: id,
       project: w.project,
-      // As the full sync reads it from the `origin` remote: none on a default branch or a folder.
-      repository: w.main || w.botHome || w.fresh ? null : `northwind/${w.project}`,
+      // As the full sync reads it from the `origin` remote: none on a folder, nor before it.
+      repository: w.botHome || w.fresh ? null : githubRepo(w.project),
       path: `/demo/${w.project}/${w.name}`,
       repoId: `repo-${w.project}`,
       branch: w.branch ?? (w.main ? 'main' : `demo/${w.name}`),
@@ -568,7 +575,7 @@ export const TASKS: TaskRow[] = [
     'in_progress',
     'Tools',
     'TL-7',
-    'northwind/tools#21',
+    'northwind/build-tools#21',
   ],
   [
     3,
