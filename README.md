@@ -2,7 +2,10 @@
 
 A personal dashboard on one Mac. Collectors read GitHub, Orca's workspaces, Google Calendar and Gmail (both through Orca), Notion and Todoist, and write what they find into one SQLite file. An [Orca](https://github.com/stablyai/orca) plugin (`local.cockpit`) shows it in Orca's right sidebar; bots read it through the `cockpit` command. Neither opens the file: both go through `cockpit`. One owner, one Mac, no server.
 
-![The panel at 320 px with invented data](docs/screenshots/panel-320.png)
+<p>
+<img src="docs/screenshots/panel-500-dark.png" width="49%" alt="The panel at 500 px in Orca's dark theme, invented data">
+<img src="docs/screenshots/panel-500-light.png" width="49%" alt="The panel at 500 px in Orca's light theme, the same invented data">
+</p>
 
 ## Requirements
 
@@ -63,8 +66,6 @@ From the top:
 The header is one line: an icon per source with a dot for its state (green up to date, amber late, red failed, hollow never synced), then the pause toggle and Refresh. A source whose last sync failed is red, with a line under the header saying which sync failed and when, never an empty list. The worker syncs every 10 minutes (Orca's workspaces every 2), and pauses outside `workingHours` when the settings have them. The panel follows Orca's theme, dark or light. From 900 px wide, the Agenda and Mail sit side by side, and each group's rows are in two columns.
 
 ![The panel at 1080 px, in two columns, with invented data](docs/screenshots/panel-1080.png)
-
-![The panel at 360 px in Orca's light theme, invented data](docs/screenshots/panel-360-light.png)
 
 Every writing action follows your own click, and syncs only read. What each part does, what it reads and writes, and when: [docs/panel.md](docs/panel.md).
 
