@@ -29,7 +29,7 @@ type Chat =
  * Todoist and closes it. Nothing is kept in storage: closing the panel during the countdown sends
  * nothing. A failure is said under the line; ticking again retries. Not shown when there is nothing to show
  * or Todoist is not connected. With a task-chat bot in the settings (`chatBot`), Chat asks the
- * worker to start a new chat with it about the task (`todoist.chat`, by the row's id alone); the
+ * worker to send the task to its Home Chat (`todoist.chat`, by the row's id alone); the
  * line then says where to find it, until dismissed or `DONE_NOTE_MS`.
  */
 export function PersonalTasks({
@@ -185,7 +185,7 @@ export function PersonalTasks({
                             type="button"
                             className="link row-action"
                             aria-disabled={!ready || talk?.busy === true}
-                            title={`Start a new chat with ${chatBot} about this task`}
+                            title={`Chat with ${chatBot} about this task, in its Home Chat`}
                             onClick={() => {
                               if (ready && !talk?.busy) void chat(t.id);
                             }}
@@ -207,7 +207,7 @@ export function PersonalTasks({
                   )}
                   {talk && !talk.busy && 'at' in talk && !doneNoteOver(talk.at, now) && (
                     <DoneNote
-                      text={`Chat started: in ${talk.bot}'s chats in Orca`}
+                      text={`Sent to ${talk.bot}'s Home Chat in Orca`}
                       tone="good"
                       dismiss={() => setChat(t.id, null)}
                     />

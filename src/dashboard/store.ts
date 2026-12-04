@@ -64,7 +64,7 @@ export interface StoreAccess {
   addMessage(text: string): Promise<JsonMessage>;
   /** Chat on a personal task: its request, by the task's item id. */
   addTaskChat(itemId: string): Promise<JsonTaskChat>;
-  /** A request whose chat did not start, dropped. */
+  /** A request whose run did not start, dropped. */
   dropTaskChat(id: number): Promise<void>;
   /** Notes by `cockpit` of one kind, newest first. */
   notes(q: { kind: string; limit?: number }): Promise<JsonNote[]>;

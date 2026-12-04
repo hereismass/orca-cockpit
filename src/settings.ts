@@ -193,8 +193,8 @@ export interface Settings {
   actions: WorkAction[];
   /**
    * Personal tasks: on one day, the tasks with these labels first, in this order (any case),
-   * instead of Todoist's priority; empty: the priority. `chat`: the bot whose automation starts a
-   * new chat about a task (its Chat button); null, no button.
+   * instead of Todoist's priority; empty: the priority. `chat`: the bot whose automation takes a
+   * task to its Home Chat (its Chat button); null, no button.
    */
   todoist: { sortLabels: string[]; chat: { bot: string; automation: string } | null };
   /**

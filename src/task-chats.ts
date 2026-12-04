@@ -3,15 +3,15 @@ import type { Store } from './store/db.js';
 
 /**
  * Chats about a personal task. The panel's Chat button (through the plugin's worker) leaves one
- * request, then runs the bot's task-chat automation, which starts a new chat; that chat takes the
- * newest request with `cockpit task-chat take`, so two quick clicks make two chats, each with its
- * own task, and a request whose chat never took is not handed to a later click's chat. A request
+ * request, then runs the bot's task-chat automation in the bot's Home Chat; each run takes the
+ * newest request with `cockpit task-chat take`, so two quick clicks make two runs, each with its
+ * own task, and a request whose run never took is not handed to a later click's run. A request
  * holds the Todoist task's id alone: the bot reads the task itself in Todoist, so none of the
  * task's words pass through cockpit. A take removes the request.
  */
 
 /**
- * A request nobody took within this is dropped at the next add or take. A chat starts and takes
+ * A request nobody took within this is dropped at the next add or take. A run starts and takes
  * within a minute; one that never took (its run failed in Orca) is only taken, until then, when no
  * newer request waits.
  */
@@ -91,7 +91,7 @@ export function takeTaskChat(
   return run.immediate();
 }
 
-/** Drops a request whose chat did not start (Orca refused the run). Whether it was there. */
+/** Drops a request whose run did not start (Orca refused it). Whether it was there. */
 export function dropTaskChat(store: Store, id: number): boolean {
   return store.sqlite.prepare('DELETE FROM task_chats WHERE id = ?').run(id).changes > 0;
 }

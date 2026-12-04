@@ -9,8 +9,8 @@ import type { StoreAccess } from './store.js';
 /**
  * Chat on a personal task's row: one request in the store (`cockpit worker task-chat add`, which
  * checks the task is listed and keeps its Todoist id alone), then `orca automations run <id>` for the
- * bot's task-chat automation from the settings, which starts a new chat that takes the request
- * (`cockpit task-chat take`). The panel sends the row's id, nothing else. No undo: a chat only
+ * bot's task-chat automation from the settings, which runs in the bot's Home Chat and takes the
+ * request (`cockpit task-chat take`). The panel sends the row's id, nothing else. No undo: a chat only
  * reads and proposes.
  */
 export async function chatAboutTask(
@@ -38,7 +38,7 @@ export async function chatAboutTask(
   const request = await o.store.addTaskChat(id);
   const r = await callOrca(o.run, o.env, ['automations', 'run', chat.automation, '--json']);
   if (r.ok) return done({ chat: { bot: chat.bot } });
-  // Timed out: Orca may still start the chat, which takes the request (the newest); else it expires.
+  // Timed out: Orca may still run it, which takes the request (the newest); else it expires.
   if (!r.timedOut) await o.store.dropTaskChat(request.id).catch(() => undefined);
-  return refusal('chat_failed', `Orca did not start ${chat.bot}'s chat: ${r.message}`);
+  return refusal('chat_failed', `Orca did not run ${chat.bot}'s task chat: ${r.message}`);
 }

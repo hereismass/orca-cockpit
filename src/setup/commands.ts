@@ -324,7 +324,7 @@ export function addSetupCommands(
     )
     .requiredOption('--name <name>', "the bot's name in Orca, shown in the panel")
     .option('--automation <id>', "the bot's automation that wakes it for the message box")
-    .option('--task-chat <id>', "the bot's automation that starts a new chat about a personal task")
+    .option('--task-chat <id>', "the bot's automation that takes a personal task to its Home Chat")
     .option('--json', 'accepted; it always prints JSON')
     .action(async (opts: { name: string; automation?: string; taskChat?: string }) => {
       const ids = { '--automation': opts.automation, '--task-chat': opts.taskChat };
