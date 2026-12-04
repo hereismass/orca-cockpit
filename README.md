@@ -1,11 +1,54 @@
 # cockpit
 
-A personal dashboard on one Mac. Collectors read GitHub, Orca's workspaces, Google Calendar and Gmail (both through Orca), Notion and Todoist, and write what they find into one SQLite file. An [Orca](https://github.com/stablyai/orca) plugin (`local.cockpit`) shows it in Orca's right sidebar; bots read it through the `cockpit` command. Neither opens the file: both go through `cockpit`. One owner, one Mac, no server.
+cockpit is a dashboard panel inside [Orca](https://github.com/stablyai/orca), in its right sidebar. It puts your workday and your personal day in one place: today's calendar, your unread mail, the pull requests waiting for your review, your own work across GitHub, Orca's workspaces and Notion, the tickets ready for dev, and your Todoist tasks.
+
+You can act from it too. Start work on a ticket, or a review, with your agent in a new workspace. Clean up a workspace you are done with. File a mail as a task, or chat about a task, with your bot. Run your own work actions. cockpit runs on your Mac, only reads your accounts as it syncs, and changes something only when you click.
 
 <p>
 <img src="docs/screenshots/panel-500-dark.png" width="49%" alt="The panel at 500 px in Orca's dark theme, invented data">
 <img src="docs/screenshots/panel-500-light.png" width="49%" alt="The panel at 500 px in Orca's light theme, the same invented data">
 </p>
+
+## Features
+
+Your day:
+
+- **Agenda**: today's events from your Google calendars, with Join for a call.
+- **Mail**: unread mail of the last 7 days from your Google accounts; a click opens the thread as the right account.
+- **Personal tasks**: your open Todoist tasks, the soonest due first; tick one done from the panel.
+
+Your work:
+
+- **To review**: the pull requests waiting for your review, with their Notion tickets.
+- **My work**: one row per piece of work, with its Notion ticket, its pull requests and its Orca workspaces together.
+- Your open pull requests say whom they wait on, since when, and how many review comments wait for your answer.
+- **Ready for dev**: the tickets nobody has taken yet, a count per board.
+- A workspace's local web servers (Storybook, your app), one click away.
+
+Act from the panel:
+
+- **Start work** on a ticket: a new workspace with your agent and a planning prompt; once the agent runs, the ticket is in progress in Notion and assigned to you.
+- **New work**: the same for work with no ticket yet.
+- **Start review** on a pull request: a workspace on its branch, with your agent and your review prompt.
+- **Suggested moves**: → Code Review or → Done on a ticket, when its pull requests say it is time.
+- **Add ticket**: tie work with no ticket to one, or create it in Notion.
+- **Clean up** a workspace you are done with, and its branch once merged.
+- **Work actions**: buttons of your own, to start an agent in a project, run a GitHub workflow or open a link.
+
+With an Orca bot, optional:
+
+- Write to your bot from the panel's message box.
+- **→ Todoist** on a mail asks your bot to file it as a task.
+- **Chat** on a task talks it over with your bot.
+- A morning brief from your bot, if you want one.
+- A chip per bot, its dot green while it works.
+- Your bots read what the panel shows through the `cockpit` command, with `--json`.
+
+And:
+
+- Each source's state at a glance, and a clear line when a sync fails.
+- Pause syncing by hand, or outside your working hours.
+- The panel full screen in a browser, on a second screen.
 
 ## Requirements
 
@@ -51,23 +94,20 @@ After Install, `cockpit setup` fills `settings.json` one step at a time, so a pe
 
 ## The panel
 
-From the top:
+From the top: work actions, Bots, Agenda, Mail, To review, My work, Ready for dev, Personal tasks and the message box. A section shows once its source is set up ([Set up](#set-up)) and has something in it; My work is always there, for its **New work** button. [Features](#features) says what each is for; here is how they behave.
 
-- **Work actions**: a line of buttons, when the settings list `actions`: start an agent in a project, run a GitHub workflow after a 5-second Undo, or open a link.
-- **Bots**: a chip per bot whose home Orca lists, its dot green while its agent works.
-- **Agenda**: today's events, when the settings name calendars.
-- **Mail**: unread inbox mail of the last 7 days, when they name mail accounts. A click opens the thread as its account; **→ Todoist** asks your bot to file a task for it.
-- **To review**: pull requests waiting for your review, each with the Notion tasks linked to it, and **Start review**, which makes a workspace on the branch and starts your agent there with the review prompt.
-- **My work**: your pull requests, your Orca workspaces and your open Notion tasks, one row per piece of work, grouped by what GitHub, Orca and Notion say links them, never by name or branch. **New work** on its heading starts an agent in a new workspace; a ticket offers **Start work**, a block with no ticket **Add ticket**, a workspace **Show** and **Clean up** (after a 5-second Undo, and never forced on the first click) and a chip per local web server it runs (Storybook, say), which opens it in a tab of that workspace in Orca and switches to it, and a ticket whose pull request is in review or merged a suggested move in Notion.
-- **Ready for dev**: the tickets nobody has taken, a count per board, each with **Start work**.
-- **Personal tasks**: your open Todoist tasks, when Todoist is connected; the checkbox closes one after a 5-second Undo, and **Chat** (with a task-chat bot) sends the task to your bot's Home Chat.
-- **The message box** to your bot, when the settings have its wake command.
+- Every write follows your own click; syncs only read. Clean up, a workflow action, a suggested move and ticking a task done first count down 5 seconds with an Undo.
+- Clean up never forces on the first click: when git refuses, the row says why in Orca's words and offers **Remove anyway**.
+- My work groups by what GitHub, Orca and Notion say links things, never by name or branch. A ticket offers **Start work**, a block with no ticket **Add ticket**, a workspace **Show** and **Clean up**.
+- Start work, New work and Start review start Orca's default agent, or a launcher of your own, then look for it in Orca and say whether it started.
+- A local server's chip opens it in a tab of its workspace in Orca, and switches Orca to that workspace.
+- The message box and a mail's **→ Todoist** save a message in the store, then wake your bot; a task's **Chat** sends the task to your bot's Home Chat.
 
 The header is one line: an icon per source with a dot for its state (green up to date, amber late, red failed, hollow never synced), then the pause toggle and Refresh. A source whose last sync failed is red, with a line under the header saying which sync failed and when, never an empty list. The worker syncs every 10 minutes (Orca's workspaces every 2), and pauses outside `workingHours` when the settings have them. The panel follows Orca's theme, dark or light. From 900 px wide, the Agenda and Mail sit side by side, and each group's rows are in two columns.
 
 ![The panel at 1080 px, in two columns, with invented data](docs/screenshots/panel-1080.png)
 
-Every writing action follows your own click, and syncs only read. What each part does, what it reads and writes, and when: [docs/panel.md](docs/panel.md).
+What each part does, what it reads and writes, and when: [docs/panel.md](docs/panel.md).
 
 ## Settings
 
@@ -115,6 +155,10 @@ Kinds: `pr_to_review`, `pr_waiting`, `workspace_pr` (a workspace's pull request 
 ## Updating
 
 **`cockpit update`.** On origin's default branch only, it pulls a fast-forward, then installs and builds under the wrapper's Node, copies the plugin and runs `orca plugin update local.cockpit`. A clone with changes of its own, on another branch, or a pull git refuses stops it with nothing changed: it never stashes, resets or forces. An update that asks Orca for more access stops with Orca's `--approve` command for you (exit `3`), and the version before keeps running until you run it.
+
+## How it works
+
+Collectors read GitHub, Orca's workspaces, Google Calendar and Gmail (both through Orca), Notion and Todoist, and write what they find into one SQLite file, the store. An Orca plugin (`local.cockpit`) shows the store in Orca's right sidebar: its worker runs the syncs and the panel's actions. Bots read the same store through the `cockpit` command ([Commands](#commands)). Neither opens the file: both go through `cockpit`. One owner, one Mac, no server elsewhere: the only port is the browser page's, on `127.0.0.1`, when you turn it on.
 
 ## Where the data lives
 
