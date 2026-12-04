@@ -1,0 +1,50 @@
+{
+  "name": "cockpit",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Local store and collectors for a personal dashboard, and its Orca plugin",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "cockpit": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "migrations"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.22.0",
+  "scripts": {
+    "cockpit": "node dist/cli.js",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node plugin/build.mjs",
+    "plugin:copy": "node scripts/copy-plugin.mjs",
+    "preview": "tsx scripts/preview.ts",
+    "dev": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit && tsc -p plugin/tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "db:check": "vitest run test/store.test.ts"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.5",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.1",
+    "@types/react-dom": "^19.3.0",
+    "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

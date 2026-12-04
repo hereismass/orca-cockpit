@@ -1,0 +1,36 @@
+{
+  "version": 3,
+  "ok": true,
+  "generatedAt": "2026-11-25T08:00:00.000Z",
+  "store": "/Users/example/Library/Application Support/cockpit/cockpit.db",
+  "collectors": [
+    {
+      "name": "github-prs",
+      "kinds": ["pr_to_review", "pr_waiting", "workspace_pr"],
+      "status": "ok",
+      "inProgress": false,
+      "lastSucceededAt": "2026-11-25T07:59:00.000Z",
+      "dataAsOf": "2026-11-25T07:58:56.000Z",
+      "firstSyncedAt": "2026-11-01T09:00:00.000Z",
+      "ageSeconds": 60,
+      "lastError": null,
+      "lastErrorAt": null,
+      "warnings": [],
+      "items": { "pr_to_review": 1, "pr_waiting": 1 }
+    },
+    {
+      "name": "orca-workspaces",
+      "kinds": ["workspace"],
+      "status": "ok",
+      "inProgress": false,
+      "lastSucceededAt": "2026-11-25T07:59:00.000Z",
+      "dataAsOf": "2026-11-25T07:58:58.000Z",
+      "firstSyncedAt": "2026-11-01T09:00:00.000Z",
+      "ageSeconds": 60,
+      "lastError": null,
+      "lastErrorAt": null,
+      "warnings": [],
+      "items": { "workspace": 1 }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "manifestVersion": 2,
+  "id": "cockpit",
+  "name": "cockpit",
+  "version": "0.0.0",
+  "description": "Your day in one panel: today's agenda, unread mail, pull requests, workspaces, tickets, personal tasks, and a message box to your bot.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker.js",
+  "capabilities": [],
+  "contributes": {
+    "panels": [
+      {
+        "id": "dashboard",
+        "title": "cockpit",
+        "icon": "gauge",
+        "entry": "panel/index.html",
+        "ui": "html"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "cockpit",
+        "text": "cockpit",
+        "icon": "bell",
+        "tooltip": "cockpit: starting"
+      }
+    ]
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "version": 3,
+  "ok": true,
+  "generatedAt": "2026-11-25T08:00:00.000Z",
+  "kind": "all",
+  "items": [
+    {
+      "id": "github-prs:pr_to_review:acme/widgets#55",
+      "source": "github-prs",
+      "kind": "pr_to_review",
+      "title": "Teach the widget to spin backwards",
+      "url": "https://github.com/acme/widgets/pull/55",
+      "state": "open",
+      "createdAt": "2026-11-20T10:00:00.000Z",
+      "updatedAt": "2026-11-24T10:00:00.000Z",
+      "firstSeenAt": "2026-11-24T09:00:00.000Z",
+      "appearedAt": "2026-11-24T09:00:00.000Z",
+      "fetchedAt": "2026-11-25T07:58:56.000Z",
+      "changedAt": "2026-11-24T09:00:00.000Z",
+      "goneAt": null,
+      "data": {
+        "repo": "acme/widgets",
+        "number": 55,
+        "author": "octocat",
+        "isDraft": false,
+        "requestedFrom": "user",
+        "reviewRequests": [],
+        "latestReviews": []
+      }
+    },
+    {
+      "id": "github-prs:pr_waiting:acme/widgets#61",
+      "source": "github-prs",
+      "kind": "pr_waiting",
+      "title": "Paint the gears blue",
+      "url": "https://github.com/acme/widgets/pull/61",
+      "state": "open",
+      "createdAt": "2026-11-22T10:00:00.000Z",
+      "updatedAt": "2026-11-24T12:00:00.000Z",
+      "firstSeenAt": "2026-11-22T10:05:00.000Z",
+      "appearedAt": "2026-11-22T10:05:00.000Z",
+      "fetchedAt": "2026-11-25T07:58:56.000Z",
+      "changedAt": "2026-11-24T12:00:00.000Z",
+      "goneAt": null,
+      "data": {
+        "repo": "acme/widgets",
+        "number": 61,
+        "author": "me",
+        "isDraft": false,
+        "reviewDecision": "changes_requested",
+        "checks": {
+          "state": "failure",
+          "total": 3,
+          "counts": {}
+        },
+        "reviewRequests": [],
+        "latestReviews": []
+      }
+    },
+    {
+      "id": "orca-workspaces:workspace:repo-1::/Users/example/orca/workspaces/widgets/blue-gears",
+      "source": "orca-workspaces",
+      "kind": "workspace",
+      "title": "blue-gears",
+      "url": null,
+      "state": "active",
+      "createdAt": null,
+      "updatedAt": "2026-11-25T07:30:00.000Z",
+      "firstSeenAt": "2026-11-22T10:00:00.000Z",
+      "appearedAt": "2026-11-22T10:00:00.000Z",
+      "fetchedAt": "2026-11-25T07:58:58.000Z",
+      "changedAt": "2026-11-25T07:30:00.000Z",
+      "goneAt": null,
+      "data": {
+        "worktreeId": "repo-1::/Users/example/orca/workspaces/widgets/blue-gears",
+        "project": "widgets",
+        "path": "/Users/example/orca/workspaces/widgets/blue-gears",
+        "branch": "blue-gears",
+        "isMain": false,
+        "comment": "an invented comment",
+        "agents": [
+          {
+            "id": "tab-1:pane-1",
+            "agentType": "claude",
+            "name": "an invented name",
+            "state": "done",
+            "unread": false,
+            "title": "an invented title",
+            "prompt": "an invented prompt",
+            "lastMessage": "an invented answer",
+            "orcaSessionId": "invented-session"
+          }
+        ],
+        "pr": {
+          "repo": "acme/widgets",
+          "number": 58,
+          "url": "https://github.com/acme/widgets/pull/58",
+          "state": "merged",
+          "isDraft": false,
+          "mergedAt": "2026-11-24T16:00:00.000Z",
+          "closedAt": "2026-11-24T16:00:00.000Z",
+          "checkedAt": "2026-11-25T07:58:56.000Z"
+        }
+      }
+    }
+  ]
+}

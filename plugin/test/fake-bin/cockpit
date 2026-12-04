@@ -1,0 +1,18 @@
+#!/bin/sh
+# A stand-in for the cockpit command, for the plugin's own tests: invented data, no store.
+here="$(dirname "$0")/../fixtures"
+echo "$*" >> "${FAKE_COCKPIT_LOG:-/dev/null}"
+case "$*" in
+  "status --json") cat "$here/status.json" ;;
+  "show all --json") cat "$here/show.json" ;;
+  "show workspace --json") cat "$here/show.json" ;;
+  "messages list --limit=10 --json") echo '{"version":3,"ok":true,"generatedAt":"2026-11-25T08:00:00.000Z","messages":[]}' ;;
+  "notes list --author=cockpit --kind="*) echo '{"version":3,"ok":true,"generatedAt":"2026-11-25T08:00:00.000Z","notes":[]}' ;;
+  "sync github-prs --json"|"sync orca-workspaces --json")
+    echo "{\"version\":3,\"ok\":true,\"results\":[{\"collector\":\"$2\",\"ok\":true,\"error\":null,\"warnings\":[]}]}" ;;
+  "watch --json")
+    echo '{"version":3,"ok":true,"at":"2026-11-25T08:00:00.000Z","waiting":0,"lastTakenAt":null}'
+    # Until the worker goes (its pipe closes).
+    cat > /dev/null ;;
+  *) echo "{\"version\":3,\"ok\":false,\"error\":{\"code\":\"usage\",\"message\":\"fake cockpit: unexpected $*\"}}"; exit 2 ;;
+esac

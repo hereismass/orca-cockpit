@@ -1,0 +1,1284 @@
+/*
+ * cockpit's own look, in Orca's right sidebar. Every colour is a variable on :root. The
+ * surfaces, text and fonts follow Orca's theme (`--orca-*`, which Orca sets on the panel's
+ * frame and changes in place); the fallbacks are cockpit's own dark look. Orca has no colours
+ * for good, late, failed and links, so cockpit keeps its own, darker on a light theme (Orca
+ * puts `light` or `dark` on <html>).
+ */
+:root {
+  color-scheme: dark;
+  --bg: var(--orca-background, #0f1012);
+  --surface: var(--orca-background, #16181b);
+  --surface-raised: var(--orca-card, #1c1f23);
+  --border: var(--orca-border, #2a2e33);
+  --text: var(--orca-foreground, #e7e9ec);
+  --text-muted: var(--orca-muted-foreground, #a3a9b1);
+  --accent: #8ab4ff;
+  --focus: var(--orca-ring, #8ab4ff);
+  --bad: #ff8a80;
+  --warn: #f2c063;
+  --good: #7fd48f;
+  --quiet: var(--orca-muted-foreground, #a3a9b1);
+  --unread: #8ab4ff;
+  /* The work and personal marks: muted, and away from the status colours (green, amber, red). */
+  --mark-work: #9bcaf2;
+  --mark-personal: #aa95d2;
+
+  --font-sans: var(--orca-font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  --font-mono: var(
+    --orca-font-mono,
+    ui-monospace,
+    "SF Mono",
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace
+  );
+  --radius: var(--orca-radius, 8px);
+  --gap: 12px;
+}
+html.light {
+  color-scheme: light;
+  --accent: #1f5bd6;
+  --unread: #1f5bd6;
+  --bad: #c62828;
+  --warn: #8a5a00;
+  --good: #2e7d32;
+  --mark-work: #295e90;
+  --mark-personal: #4b2a6a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+body {
+  padding: 0;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.frame {
+  background: var(--bg);
+}
+/* "Open in browser", at the foot of the panel in Orca. */
+.foot {
+  padding: 0 var(--gap) var(--gap);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.foot-note {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.foot-note.is-bad {
+  color: var(--bad);
+}
+
+/* ---- header ---- */
+/*
+ * One line at any width: the name and Refresh never shrink, the icons close up to no gap, and
+ * the date sits in a slot that takes the free space and drops the date whole when it does not
+ * fit (see .date-slot). Nothing wraps.
+ */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--gap);
+  border-bottom: 1px solid var(--border);
+}
+.brand {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+/*
+ * One line high. The zero-width first item, a full line tall, makes the date wrap to a hidden
+ * second line when the slot is narrower than the date, rather than show half of it.
+ */
+.date-slot {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  min-width: 0;
+  height: calc(1em * 1.45);
+  overflow: hidden;
+}
+.date-slot::before {
+  content: "";
+  width: 0;
+  height: 100%;
+}
+.date {
+  flex: none;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.sources {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/*
+ * 24 px each with room around the icon; down to the icon's own 16 px when the line is tight.
+ * A width, not a flex-basis: the list's own width is summed from its items' widths.
+ */
+.source {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  justify-content: center;
+  width: 24px;
+  min-width: 16px;
+  color: var(--text-muted);
+}
+.icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* The dot sits on the icon's top right corner, cut out of it by a ring of the background. */
+.pip {
+  position: absolute;
+  top: -2px;
+  left: calc(50% + 3px);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--quiet);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.source.is-fresh .pip {
+  background: var(--good);
+}
+.source.is-late .pip {
+  background: var(--warn);
+}
+.source.is-failed {
+  color: var(--bad);
+}
+.source.is-failed .pip {
+  background: var(--bad);
+}
+/* Never synced: a hollow dot, so it reads apart from the others without colour. */
+.source.is-never .pip {
+  background: var(--bg);
+  box-shadow:
+    inset 0 0 0 1.5px var(--quiet),
+    0 0 0 2px var(--bg);
+}
+.source.is-running .pip {
+  animation: syncing 1.2s ease-in-out infinite alternate;
+}
+@keyframes syncing {
+  to {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .source.is-running .pip {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/* The pause toggle: an icon as tall as Refresh; it takes the warning colour while paused. */
+.btn.pause {
+  display: inline-flex;
+  flex: none;
+  padding: 3px 6px;
+}
+.btn.pause.is-paused {
+  color: var(--warn);
+}
+.paused {
+  margin: 0;
+  padding: 6px var(--gap);
+  border-bottom: 1px solid var(--border);
+  color: var(--warn);
+  font-size: 12px;
+}
+
+/* Refresh and Syncing… in one cell, so the button is as wide as the longer one. */
+.btn.refresh {
+  display: inline-grid;
+  flex: none;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.refresh > span {
+  grid-area: 1 / 1;
+}
+.refresh > .is-off {
+  visibility: hidden;
+}
+
+.btn {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.btn:hover:not([aria-disabled="true"]) {
+  border-color: var(--text-muted);
+}
+.btn[aria-disabled="true"] {
+  color: var(--text-muted);
+  cursor: default;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
+/* The work actions: a line of small buttons under the header, each with its note beside it. */
+.actions-line {
+  padding: 8px var(--gap);
+  border-bottom: 1px solid var(--border);
+}
+.actions-line ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.actions-line li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.actions-line .btn {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+/* A link action looks like the other buttons. */
+.actions-line a.btn {
+  color: var(--text);
+  text-decoration: none;
+}
+.action-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* ---- alerts ---- */
+.alerts {
+  padding: 10px var(--gap);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+.alerts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.alerts li {
+  overflow-wrap: anywhere;
+}
+.alerts li::before {
+  content: "●";
+  margin-right: 8px;
+}
+.alerts .is-bad::before {
+  color: var(--bad);
+}
+.alerts .is-warn::before {
+  color: var(--warn);
+}
+
+/* ---- body ---- */
+.body {
+  padding: var(--gap);
+  display: grid;
+  /* Never wider than the sidebar, whatever a row holds. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+h2 {
+  margin: 0 0 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+/* A section's heading, with a button at the end of its line when it has one (New work). */
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.section-head h2 {
+  flex: 1;
+  margin: 0;
+}
+.btn.section-action {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+h2 .count {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- bots: one line of chips under the work actions ---- */
+.bots-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px var(--gap);
+  border-bottom: 1px solid var(--border);
+}
+.bots-line h2 {
+  margin: 0;
+}
+.bots-line ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.bot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.bot bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bot-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--quiet);
+  opacity: 0.5;
+}
+.bot.working .bot-dot {
+  background: var(--good);
+  opacity: 1;
+}
+
+/* The sidebar: one column. */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+/* To review and My work both empty, so neither is shown: no gap for them. */
+.cols:empty {
+  display: none;
+}
+
+/*
+ * The wide layout, from 900 px (a full screen, or a wide sidebar): the Agenda and Mail side by
+ * side, and each group's rows in two columns (`Split`), each column stacking its own rows
+ * whatever the other's heights. Narrower, the Agenda and Mail are sections of the body, and a
+ * group's two lists stack, the second spaced from the first as the rows are from each other. A
+ * container, not the window: the sidebar itself can be wide.
+ */
+.frame {
+  container-type: inline-size;
+}
+.pair {
+  display: contents;
+}
+@container not (min-width: 900px) {
+  .split > .list + .list > .row.card:first-child {
+    margin-top: 6px;
+  }
+}
+@container (min-width: 900px) {
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--gap);
+  }
+  /* The Agenda or the Mail alone takes the width. */
+  .pair > :only-child {
+    grid-column: 1 / -1;
+  }
+  .pair:empty {
+    display: none;
+  }
+  .split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: var(--gap);
+  }
+  .repo-group .split {
+    column-gap: 6px;
+  }
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.row:first-child {
+  border-top: 0;
+  padding-top: 2px;
+}
+/*
+ * A row of To review, My work (`GroupRow`), Ready for dev, Personal tasks and Mail is a card: a step off the panel's background (a
+ * touch of the text colour, so it holds on either theme), apart from the next by a small gap
+ * rather than a line.
+ */
+.row.card {
+  padding: 7px 8px;
+  border-top: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
+}
+.row.card + .row.card {
+  margin-top: 6px;
+}
+/*
+ * Its actions are small filled buttons; Remove anyway, which deletes changes, in the failure
+ * colour. Disabled ones keep the muted text (`.link[aria-disabled]`, `.link:disabled`).
+ */
+.card :is(.row-actions, .line-actions) .link:not(.note-dismiss) {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+  line-height: 1.5;
+}
+.card :is(.row-actions, .line-actions) .link:not(.note-dismiss):hover {
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  text-decoration: none;
+}
+.card :is(.row-actions, .line-actions) .link.danger {
+  color: var(--bad);
+}
+/*
+ * A repository's heading in To review and My work (`RepoGroupItem`), its rows under it; a board's
+ * and a project's in Ready for dev and Personal tasks likewise.
+ */
+.repo-group + .repo-group {
+  margin-top: 10px;
+}
+.repo-head {
+  margin: 0 0 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.repo-head .count {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.row.dim .title {
+  color: var(--text-muted);
+}
+.meta {
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ref {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.chip {
+  padding: 0 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+h2 .chip {
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* Work or personal (`KindMark`): the word in its colour, on a faint tint of it. */
+.mark-work {
+  color: var(--mark-work);
+  background: color-mix(in srgb, var(--mark-work) 8%, transparent);
+}
+.mark-personal {
+  color: var(--mark-personal);
+  background: color-mix(in srgb, var(--mark-personal) 8%, transparent);
+}
+.bad {
+  color: var(--bad);
+}
+.warn {
+  color: var(--warn);
+}
+.good {
+  color: var(--good);
+}
+.quiet {
+  color: var(--quiet);
+}
+
+.more {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.list > .more:first-child {
+  border-top: 0;
+}
+/* Under the cards, Show N more and List them need no line of their own. */
+.repo-group + .more,
+.row.card + .more {
+  border-top: 0;
+}
+.empty {
+  margin: 0;
+  color: var(--text-muted);
+}
+.center {
+  text-align: center;
+  padding: 24px 0;
+}
+.panel.center h2 {
+  justify-content: center;
+}
+
+/* ---- agenda ---- */
+.event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.event-time {
+  flex: 0 0 auto;
+  min-width: 86px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.event-title {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.event-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+/* ---- message box ---- */
+.compose {
+  padding-top: var(--gap);
+  border-top: 1px solid var(--border);
+}
+.compose-form {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.compose-text {
+  width: 100%;
+  min-height: 44px;
+  max-height: 40vh;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.45;
+  resize: vertical;
+}
+.compose-text::placeholder {
+  color: var(--text-muted);
+}
+.compose-text:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  border-radius: var(--radius);
+}
+.compose-text[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.compose-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hint {
+  flex: 1 1 auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.compose-note {
+  margin: 0;
+  min-height: 1.45em;
+  font-size: 13px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.compose-note.good {
+  color: var(--good);
+}
+.compose-note.warn {
+  color: var(--warn);
+}
+.compose-note.bad {
+  color: var(--bad);
+}
+.msg-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg-detail {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.msg-detail:not(.bad) {
+  color: var(--text);
+}
+
+/* ---- actions on a row: never cut, never wrapped ---- */
+.row-action {
+  flex: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.link[aria-disabled="true"],
+.link[aria-disabled="true"]:hover {
+  color: var(--text-muted);
+  text-decoration: none;
+  cursor: default;
+}
+.cleanup-no-key {
+  margin: 8px 0 0;
+}
+.row .compose-note {
+  margin-top: 4px;
+  font-size: 12px;
+}
+/* A workspace's local servers: a chip each, under its line. */
+.env-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.env-chip {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.env-chip bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.env-chip:hover:not([aria-disabled="true"]) {
+  border-color: var(--accent);
+}
+.env-chip[aria-disabled="true"] {
+  color: var(--text-muted);
+  cursor: default;
+}
+.env-port {
+  flex: none;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+/* A note about a finished action, and its dismiss control at its end. */
+.note-dismiss {
+  margin-left: 6px;
+  padding: 0 4px;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+.note-dismiss:hover {
+  color: var(--text);
+}
+/* A draft's title is muted: the ready ones stand out. */
+.block.draft .title {
+  color: var(--text-muted);
+}
+
+/* ---- To review and My work: a line per ticket, then a block per pull request or workspace ---- */
+/*
+ * Each ticket on its line; under them, behind a bar, a block per pull request (its title line,
+ * then its workspace's state and the pull request) or workspace on none. With no ticket, the
+ * block alone, with no bar. Every line is one line at any width, each part cut with an ellipsis.
+ */
+.parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 4px 0 0 2px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+.ticket-line + .ticket-line,
+.ticket-line + .compose-note + .ticket-line {
+  margin-top: 2px;
+}
+.ticket-title {
+  font-weight: 400;
+}
+.ticket-title > .status {
+  color: var(--text-muted);
+}
+.ticket-line > .ticket-id {
+  flex: none;
+  font-size: 12px;
+}
+.block {
+  min-width: 0;
+}
+/*
+ * A block's second line, and a further workspace's: the state at the left, which gives way
+ * first; the pull request at the right; the line's own actions at its end, never cut.
+ */
+.part-line {
+  display: grid;
+  grid-template-columns: minmax(4em, 1fr) minmax(0, max-content);
+  align-items: baseline;
+  column-gap: 8px;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.head + .part-line {
+  margin-top: 2px;
+}
+.block > .part-line:first-child {
+  margin-top: 0;
+}
+.part-line.three {
+  grid-template-columns: minmax(4em, 1fr) minmax(0, max-content) max-content;
+}
+.part-right {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+}
+.line-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.from {
+  color: var(--text-muted);
+}
+
+/*
+ * The title line, and a ticket's line: when it is too narrow, the title gives way
+ * first, down to a floor of a few letters it always keeps; then the board and the words about
+ * a removal (removing in 4 s); and last a review's word (not given, reviewing). The actions
+ * never do: they keep their size at the end of the line, inside the panel. (Above the title's
+ * floor, each gives way in proportion to its flex-shrink times its size: the factors set that
+ * order.)
+ */
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.row-title,
+.place,
+.row-state {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/*
+ * What is cut also holds text for screen readers only (`.visually-hidden`, positioned): it is
+ * clipped with the rest, so a word pushed past the end never widens the page.
+ */
+.board,
+.row-title,
+.place,
+.row-state,
+.review-state {
+  position: relative;
+}
+/* The title never goes below a few letters. */
+.row-title {
+  flex: 1 0 4em;
+  min-width: 4em;
+}
+/*
+ * The board goes entirely before the title goes below its floor: its tint and the space after
+ * it are inside what is clipped (the line's gap is taken back), so a board at no width takes no
+ * room at all.
+ */
+/* Clipped from its start: the last of it is its edge and the space after it, never a letter. */
+.board {
+  flex: 0 1000 auto;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: calc(7em + 6px);
+  margin-right: -6px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 17px;
+}
+.board-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-plain {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+}
+/* A repository, not a board: outlined, no fill, no board colour. */
+.repo-tag {
+  color: var(--text-muted);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-family: var(--font-mono);
+}
+.row-state {
+  flex: 0 1000 auto;
+}
+/* Clipped, not cut with an ellipsis: it gives way last, after the board and a removal's words. */
+.review-state {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+/* The actions and their words are items of the line itself, so each gives way in its turn. */
+.row-actions {
+  display: contents;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.row-state:empty {
+  display: none;
+}
+/*
+ * The pull request: each part gives way on its own: further states and a long repository name
+ * first, then the first state; the number never.
+ */
+.place-pr {
+  display: flex;
+  align-items: baseline;
+  justify-content: safe flex-end;
+}
+.place-pr > *,
+.pr-repo {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pr-state {
+  margin-left: 4px;
+}
+/*
+ * The link holds no less than its number: the repository's name, in a column that can go to
+ * nothing, is all of it that gives way. Flex shrinks in proportion, so the factors are far apart
+ * for the first state to keep every pixel until the link is at its number.
+ */
+.place-pr > .ref {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  flex-shrink: 1000000;
+  min-width: auto;
+  overflow: visible;
+}
+.place-pr > .ref:has(> .pr-repo) {
+  grid-template-columns: minmax(0, max-content);
+}
+.place-pr > .pr-more {
+  flex-shrink: 10000000;
+}
+/* A workspace on no pull request: the repository gives way, never "no pull request". */
+.place-pr > .pr-none {
+  flex: none;
+  color: var(--text-muted);
+  /* Keeps the space before its " · ", which a flex item's leading whitespace would lose. */
+  white-space: pre;
+}
+.part-line .ref {
+  font-size: 11px;
+}
+/* Nothing in that place: dimmed, so the places with something stand out. */
+.place.none {
+  color: var(--text-muted);
+}
+.unread-word {
+  color: var(--unread);
+  font-weight: 600;
+}
+.review-state.unread {
+  color: var(--unread);
+  font-weight: 600;
+}
+
+/* ---- mail ---- */
+/* Two lines a row at any width: sender, subject and mark; then the snippet. Each is cut short. */
+/* "→ Todoist" sits at the right of the row's first line. */
+.mail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.mail-open {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mail-open[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.7;
+}
+.mail-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mail-from,
+.mail-subject,
+.mail-snippet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-from {
+  flex: 0 1 auto;
+  max-width: 45%;
+  font-weight: 600;
+}
+.mail-subject {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.mail-open:hover .mail-subject {
+  text-decoration: underline;
+}
+.mail-line .mark {
+  flex: none;
+}
+.mail-snippet {
+  display: block;
+  min-height: 1.45em;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.work-dialog {
+  width: min(30rem, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  color: var(--text);
+}
+.work-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+#start-work-title,
+#add-ticket-title {
+  margin: 0;
+  font-size: 16px;
+}
+.work-ticket {
+  overflow-wrap: anywhere;
+}
+.work-dialog label {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  font-weight: 600;
+}
+.work-dialog select,
+.work-dialog textarea,
+.work-dialog input[type="text"],
+.work-dialog input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--quiet);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: normal;
+}
+.work-dialog textarea {
+  resize: vertical;
+}
+.work-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+}
+.work-pair label {
+  margin: 0;
+}
+.work-dialog fieldset {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+.work-dialog label.check,
+.add-mode label,
+.add-tickets label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 0;
+  font-weight: normal;
+}
+.add-mode {
+  display: flex;
+  gap: 16px;
+}
+.add-mode label {
+  font-weight: 600;
+}
+.add-tickets {
+  max-height: 12rem;
+  overflow: auto;
+}
+.add-tickets label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.add-tickets .status {
+  color: var(--quiet);
+}
+.work-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.work-buttons button:disabled,
+.link:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ---- Ready for dev ---- */
+/* A board's line: its tag and its count, the whole line the button that opens its list. */
+.ready-board {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ready-chevron {
+  flex: none;
+  width: 1em;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+/* The board's tag is all the line has to name it: it keeps its size. */
+.ready-board .board {
+  flex: 0 1 auto;
+  max-width: none;
+}
+.ready-count {
+  flex: none;
+  color: var(--text-muted);
+}
+.ready-board:hover .ready-count {
+  text-decoration: underline;
+}
+.ready-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 6px;
+}
+/* Inside a board's list, its line above names the board, and every ticket there is ready for
+ * dev: no tag and no status on each ticket, so its title has the room. */
+.ready-list .ticket-line > .board,
+.ready-list .ticket-title > .status {
+  display: none;
+}
+/* A project's heading, in Ready for dev and Personal tasks: To review's (`.repo-head`), on one line. */
+.ready-project {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Personal tasks: a heading per Todoist project, a card per task ---- */
+.personal-check {
+  flex: none;
+  align-self: center;
+  margin: 0;
+  accent-color: var(--mark-personal);
+}
+.personal-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.personal-title a:hover {
+  text-decoration: underline;
+}
+.personal-due {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.personal-due.bad {
+  color: var(--bad);
+}
+/*
+ * The labels give way only once the content is down to its floor (`.row-title`, which never
+ * shrinks below 4em): then they are clipped from their end, the first ones staying.
+ */
+.personal-labels {
+  flex: 0 1 auto;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.personal-label {
+  flex: none;
+  padding: 0 6px;
+  line-height: 16px;
+}

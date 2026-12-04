@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# The store lives in ~/Library/Application Support/cockpit/, never in the repo.
+# These entries catch stray copies (for example COCKPIT_DB=./cockpit.db).
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
