@@ -373,6 +373,6 @@ async function refreshWorkspacePr(ctx: CollectorContext, ref: string): Promise<R
   }
   const item = items[0];
   if (item) return { items: [item], gone: [] };
-  // The workspace no longer points to anything GitHub can answer for (main checkout, ...).
+  // Nothing to say about the workspace (a folder that is not git, no GitHub remote, ...).
   return { items: [], gone: own && own.goneAt === null ? [{ id: ref }] : [] };
 }

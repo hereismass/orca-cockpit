@@ -2,6 +2,7 @@ import { isBotHome } from '../../../src/cleanup-rule.js';
 import { holdsPr, type ReviewTarget, repoOfPrUrl } from '../../../src/review-rule.js';
 import type { JsonItem } from './contract.js';
 import { type PrState, prStates } from './places.js';
+import { type RepoProjects, repoProjects } from './repos.js';
 import { type ReviewView, reviewsOf } from './review.js';
 import { keyOf, prKey, reviewTasks, type TaskView, tasksOf, text } from './tasks.js';
 import { type PrView, prView, type WorkspaceView, workspaceView } from './view.js';
@@ -100,6 +101,8 @@ export interface MyWorkView {
   notGitCount: number;
   /** The review workspaces left out, by the id of the "To review" pull request they belong to. */
   inReview: Map<string, WorkspaceView>;
+  /** Each repository's Orca project, from every workspace, for both sections' headings. */
+  projects: RepoProjects;
 }
 
 const newest = (a: string | null, b: string | null) => ((b ?? '') > (a ?? '') ? b : a);
@@ -187,9 +190,11 @@ export function myWork(
   const liveWorkspaces = live
     .filter((i) => i.kind === 'workspace')
     .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  const all: WorkspaceView[] = [];
   for (const item of liveWorkspaces) {
     saw(rec(item.data.pr), rec(item.data.pr).state);
     const w = workspaceView(item, prsByUrl);
+    all.push(w);
     const reviewing = reviewOf.get(w.id);
     if (reviewing !== undefined) {
       inReview.set(reviewing, w);
@@ -286,6 +291,7 @@ export function myWork(
     mainCount: hidden.filter((r) => kindOf(r) === 'main_checkout').length,
     notGitCount: hidden.filter((r) => kindOf(r) === 'not_git').length,
     inReview,
+    projects: repoProjects(all),
   };
 }
 

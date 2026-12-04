@@ -3,7 +3,7 @@ import { type ActionResult, doneNoteOver, NOT_ANSWERING } from '../model/actions
 import type { ReviewPromptText, ReviewShow, ReviewStart } from '../model/contract';
 import { age } from '../model/format';
 import { prName, prStates, reviewWord } from '../model/places';
-import { byRepo, sameRepo } from '../model/repos';
+import { byRepo, type RepoProjects, sameRepo } from '../model/repos';
 import { copiedNote, type ReviewView, reviewMarker, startedNote } from '../model/review';
 import type { TaskView } from '../model/tasks';
 import type { PrView, WorkspaceView } from '../model/view';
@@ -235,6 +235,7 @@ export function ToReview({
   prs,
   reviews,
   workspaces,
+  projects,
   tasks = new Map(),
   ticketAction,
   ctl,
@@ -247,6 +248,8 @@ export function ToReview({
   reviews: Map<string, ReviewView>;
   /** Each review workspace, by its pull request's id (`MyWorkView.inReview`). */
   workspaces: Map<string, WorkspaceView>;
+  /** Each repository's Orca project, which names its heading (`MyWorkView.projects`). */
+  projects: RepoProjects;
   /** The Notion tasks on each row, by its pull request's id (`reviewTasks`). */
   tasks?: Map<string, TaskView[]>;
   ticketAction: TicketAction;
@@ -259,7 +262,7 @@ export function ToReview({
 }) {
   const [notes, setNotes] = useState<Record<string, RowNote | undefined>>({});
   const [showAll, setShowAll] = useState(false);
-  const groups = useMemo(() => byRepo(prs, (p) => p.repo), [prs]);
+  const groups = useMemo(() => byRepo(prs, (p) => p.repo, projects), [prs, projects]);
   if (prs.length === 0) return null;
   const more = prs.length - TO_REVIEW_SHOWN;
   // The limit counts rows in the groups' order, not headings: a group past it is not shown.

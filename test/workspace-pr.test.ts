@@ -125,12 +125,13 @@ describe('the pull request of each workspace', () => {
       data: { reason: 'no_github_repo' },
     });
     // Each workspace's own repository, from its `origin` remote, whatever its pull request (Add
-    // ticket's board): none before GitHub answers about it, nor where it has no GitHub remote.
+    // ticket's board, My work's headings), the main checkout's too: none before GitHub answers
+    // about it, nor where it has no GitHub remote.
     expect(
       ['spike', 'shipped', 'locked', 'elsewhere', 'widgets'].map(
         (n) => row(ws(n))?.data.repository,
       ),
-    ).toEqual(['acme/widgets', 'acme/widgets', null, null, null]);
+    ).toEqual(['acme/widgets', 'acme/widgets', null, null, 'acme/widgets']);
 
     // The GitHub facts are their own items.
     expect(row(workspacePrId(ws('shipped')))).toMatchObject({
@@ -177,9 +178,15 @@ describe('the pull request of each workspace', () => {
 
   it('never looks up the default branch, the main checkout or a folder that is not git', async () => {
     await fresh({ ps: withShipped((w) => (w.defaultBranch = 'example/shipped')) });
+    // Only their repository, for My work's headings: no pull request.
     expect(prOf('shipped')).toBeNull();
-    expect(row(workspacePrId(ws('shipped')))?.goneAt).not.toBeNull();
-    expect(row(workspacePrId(ws('widgets')))).toBeUndefined();
+    for (const name of ['shipped', 'widgets']) {
+      expect(row(workspacePrId(ws(name)))).toMatchObject({
+        state: 'none',
+        goneAt: null,
+        data: { lookup: 'none', repo: null, number: null, origin: 'acme/widgets' },
+      });
+    }
   });
 
   it('keeps the last known state of a workspace whose organisation refuses', async () => {

@@ -147,6 +147,7 @@ export function Work({
         prs={reviews}
         reviews={reviewing}
         workspaces={work.inReview}
+        projects={work.projects}
         tasks={tasks}
         ticketAction={ticketAction}
         ctl={ctl}

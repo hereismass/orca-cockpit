@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { BoardRepository } from '../../../src/ticket-tie-rule';
 import { NOT_ANSWERING } from '../model/actions';
 import { agentWords, prName, refParts, workspacePrStates } from '../model/places';
-import { sameRepo, workGroups, workspaceInGroup } from '../model/repos';
+import { type Heading, sameRepo, workGroups, workspaceInGroup } from '../model/repos';
 import { type AddTarget, addTarget } from '../model/ticket-add';
 import type { WorkspaceView } from '../model/view';
 import {
@@ -93,13 +93,13 @@ function PartPrPlace({
 }: {
   pr: PrPart;
   shared: Set<string>;
-  group: string | null;
+  group: Heading | null;
   now: Date;
 }) {
   return (
     <PrPlace
       url={pr.url}
-      name={prName(sameRepo(pr.repo, group) ? null : pr.repo, pr.number, shared)}
+      name={prName(sameRepo(pr.repo, group?.repo ?? null) ? null : pr.repo, pr.number, shared)}
       fullName={pr.ref}
       states={pr.states}
       waiting={pr.open ? { since: pr.open.waitingSince, now } : undefined}
@@ -120,7 +120,7 @@ function NoPrPlace({
 }: {
   w: WorkspaceView;
   shared: Set<string>;
-  group: string | null;
+  group: Heading | null;
   ticketed: boolean;
 }) {
   if (w.pr) {
@@ -129,7 +129,7 @@ function NoPrPlace({
     return (
       <PrPlace
         url={w.pr.url}
-        name={prName(sameRepo(own, group) ? null : own, number, shared)}
+        name={prName(sameRepo(own, group?.repo ?? null) ? null : own, number, shared)}
         fullName={w.pr.ref}
         states={workspacePrStates(w.pr.markers)}
       />
@@ -172,8 +172,8 @@ function PartBlock({
   now: Date;
   ctl: WorkspaceControl;
   shared: Set<string>;
-  /** The repository of the heading it is under: its own name is left out when it is that one. */
-  group: string | null;
+  /** The heading it is under: its own repository's name is left out when it is that one. */
+  group: Heading | null;
   /** Add ticket on this block: its button and its note. */
   add?: { button: ReactNode; note: ReactNode };
 }) {
@@ -248,8 +248,8 @@ export function WorkRowItem({
   now: Date;
   ctl: WorkspaceControl;
   shared?: Set<string>;
-  /** The repository of the heading it is under (`workGroups`). */
-  group?: string | null;
+  /** The heading it is under (`workGroups`). */
+  group?: Heading | null;
   ticketAction?: TicketAction;
   /** The suggested moves of its tickets in Notion (`TicketMove.tsx`). */
   moves?: TicketMoves;
@@ -351,10 +351,15 @@ export function MyWork({
   const unsure = ctl.removals.filter((r) => r.state === 'unknown' && !listed.has(r.workspaceId));
   // Main checkouts and folders, once listed, under their repository's heading too.
   const groups = useMemo(
-    () => workGroups([...view.rows, ...(showHidden ? view.hidden : [])], add?.repositories ?? []),
+    () =>
+      workGroups(
+        [...view.rows, ...(showHidden ? view.hidden : [])],
+        add?.repositories ?? [],
+        view.projects,
+      ),
     [view, showHidden, add?.repositories],
   );
-  const row = (r: WorkRow, group: string | null) => (
+  const row = (r: WorkRow, group: Heading) => (
     <WorkRowItem
       key={r.id}
       row={r}
@@ -378,7 +383,7 @@ export function MyWork({
             name={g.name}
             full={g.repo}
             count={g.rows.length}
-            rows={g.rows.map((r) => row(r, g.repo))}
+            rows={g.rows.map((r) => row(r, g))}
           />
         ))}
         {unsure.map((r) => (
