@@ -20,8 +20,8 @@ const NEVER_PASSES = ['/usr/bin/false', 'false'];
 /**
  * Throws unless Orca lists the automation `id` as the bot `name`'s own (another bot's would
  * wake that bot; a project's would start an agent in a repository). With `taskChat`, it must also
- * start a new chat on each run (one click, one chat; the bot's one chat would get every click)
- * and have a precheck that never passes (its scheduled runs would start chats nobody asked for).
+ * run in the bot's Home Chat (a new chat per run opens where the owner never sees it) and have a
+ * precheck that never passes (its scheduled runs would start chats nobody asked for).
  */
 export async function checkBotAutomation(
   run: Runner,
@@ -51,9 +51,9 @@ export async function checkBotAutomation(
   if (str(obj(automation.bot)?.botId) !== botId)
     throw new SetupError(`automation ${id} is not ${name}'s own; nothing was written`);
   if (!opts.taskChat) return;
-  if (str(obj(automation.bot)?.runsIn) !== 'new')
+  if (str(obj(automation.bot)?.runsIn) !== 'chat')
     throw new SetupError(
-      `automation ${id} does not start a new chat on each run (create it with --runs-in new, bot/SETUP.md step 6); nothing was written`,
+      `automation ${id} does not run in ${name}'s Home Chat (create it with --runs-in chat, bot/SETUP.md step 6); nothing was written`,
     );
   const precheck = str(obj(automation.precheck)?.command)?.trim();
   if (!precheck || !NEVER_PASSES.includes(precheck))

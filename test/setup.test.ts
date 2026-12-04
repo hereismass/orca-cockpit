@@ -100,11 +100,16 @@ function world() {
           { id: WAKE_ID, bot: { botId: 'b1', runsIn: 'chat' }, precheck: { command: 'x.sh' } },
           {
             id: CHAT_ID,
+            bot: { botId: 'b1', runsIn: 'chat' },
+            precheck: { command: '/usr/bin/false' },
+          },
+          { id: 'a4', bot: { botId: 'b1', runsIn: 'chat' }, precheck: null },
+          { id: 'a5', bot: { botId: 'b1', runsIn: 'chat' }, precheck: { command: 'true' } },
+          {
+            id: 'a6',
             bot: { botId: 'b1', runsIn: 'new' },
             precheck: { command: '/usr/bin/false' },
           },
-          { id: 'a4', bot: { botId: 'b1', runsIn: 'new' }, precheck: null },
-          { id: 'a5', bot: { botId: 'b1', runsIn: 'new' }, precheck: { command: 'true' } },
           { id: 'a2', bot: { botId: 'b2' } },
           { id: 'a3', bot: null },
         ],
@@ -361,7 +366,7 @@ describe('cockpit setup writes', () => {
   });
 
   it.each([
-    ['one that runs in the bot’s one chat (its wake)', WAKE_ID, /new chat/],
+    ['one that starts a new chat on each run', 'a6', /Home Chat/],
     ['one without a precheck', 'a4', /precheck/],
     ['one whose precheck can pass', 'a5', /precheck/],
   ])('refuses as the task-chat automation %s, writing nothing', async (_, id, why) => {

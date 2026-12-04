@@ -2,7 +2,7 @@ import type { Command } from 'commander';
 import type { Store } from './store/db.js';
 import { TASK_CHAT_EXPIRES_MS, takeTaskChat } from './task-chats.js';
 
-/** `cockpit task-chat`: what a bot's new chat about a personal task runs first. */
+/** `cockpit task-chat`: what a bot's run about a personal task, in its Home Chat, runs first. */
 export function addTaskChatCommands(
   program: Command,
   ctx: {

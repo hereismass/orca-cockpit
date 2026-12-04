@@ -64,7 +64,7 @@ export type MailTodoist =
   | Answer<{ sent: true; message: JsonMessage; wake: WakeResult }>
   | Answer<{ sent: false; message: null; wake: null }>;
 
-/** `todoist.chat`: the bot whose new chat takes the task. */
+/** `todoist.chat`: the bot whose Home Chat takes the task. */
 export type TaskChat = Answer<{ chat: { bot: string } }>;
 
 /** `messages.send`. */
