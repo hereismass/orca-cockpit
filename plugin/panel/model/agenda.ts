@@ -4,7 +4,8 @@ import type { JsonItem } from './contract.js';
 /**
  * Today's events (`google-calendar` items, docs/json.md) as the Agenda shows them. Pure: the
  * clock is passed in. "Today" is the local day, so at midnight yesterday's events leave the
- * list at once, before the worker has read the new day's.
+ * list at once, before the worker has read the new day's; likewise an event leaves it once it
+ * has ended (an all-day one stays all day), without waiting for a sync.
  *
  * An event's title is someone else's words: it is only ever shown as text, and a link is kept
  * only when it is a plain http(s) URL.
@@ -19,8 +20,6 @@ export interface AgendaRow {
   kind: 'work' | 'personal' | null;
   /** The video call link, when the event has one and it is an http(s) URL. */
   joinUrl: string | null;
-  /** It has ended. */
-  past: boolean;
 }
 
 /** `2026-11-27`, the local date. */
@@ -38,20 +37,21 @@ const ms = (v: unknown): number => {
   return Number.isNaN(t) ? Number.NaN : t;
 };
 
-/** Today's events: all-day ones first, then by start time. */
+/** Today's events not yet ended: all-day ones first, then by start time. */
 export function agenda(items: JsonItem[], now: Date): AgendaRow[] {
   const today = localDate(now);
   const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
   const rows = items
     .filter((i) => i.kind === 'event' && i.goneAt === null && i.data.day === today)
-    .map((i) => {
+    .flatMap((i) => {
       const d = i.data;
       const start = ms(d.start);
       const end = Number.isNaN(ms(d.end)) ? start : ms(d.end);
       const kind = d.kind === 'work' || d.kind === 'personal' ? d.kind : null;
       // An event that runs through the whole day reads as one.
       const allDay = d.allDay === true || (start <= dayStart && end >= dayEnd);
+      if (!allDay && end <= now.getTime()) return [];
       let time = 'All day';
       if (!allDay && !Number.isNaN(start)) {
         time =
@@ -61,19 +61,17 @@ export function agenda(items: JsonItem[], now: Date): AgendaRow[] {
               ? `${clock.format(start)}–${end >= dayEnd ? '…' : clock.format(end)}`
               : clock.format(start);
       }
-      return {
-        row: {
-          id: i.id,
-          title: i.title,
-          time,
-          allDay,
-          kind,
-          joinUrl: httpUrl(d.joinUrl),
-          past: !allDay && !Number.isNaN(end) && end <= now.getTime(),
-        } satisfies AgendaRow,
-        start: Number.isNaN(start) ? dayStart : start,
-        sortTitle: str(i.title) ?? '',
+      const row: AgendaRow = {
+        id: i.id,
+        title: i.title,
+        time,
+        allDay,
+        kind,
+        joinUrl: httpUrl(d.joinUrl),
       };
+      return [
+        { row, start: Number.isNaN(start) ? dayStart : start, sortTitle: str(i.title) ?? '' },
+      ];
     });
   rows.sort(
     (a, b) =>

@@ -137,19 +137,49 @@ function lastRequestedAt(pr: Json, requests: ReviewRequest[]): string | null {
   return null;
 }
 
+function latestReviews(pr: Json): { id: string; author: string | null; state: string | null }[] {
+  return arr(obj(pr.latestReviews)?.nodes)
+    .map(obj)
+    .filter((r): r is Json => r !== undefined)
+    .map((r) => {
+      const author = str(obj(r.author)?.login);
+      return { id: author ?? 'ghost', author, state: lower(r.state) };
+    });
+}
+
+/**
+ * GitHub's review decision, except that `approved` holds only while an approval comes from a
+ * reviewer not asked to review again since: GitHub keeps APPROVED when the author asks the
+ * approver again (and lists them in `reviewRequests` once more), so such a pull request is
+ * `review_required` until an approval stands again.
+ */
+function reviewDecision(
+  decision: string | null,
+  reviews: { author: string | null; state: string | null }[],
+  requests: ReviewRequest[],
+): string | null {
+  if (decision !== 'approved') return decision;
+  const asked = new Set(requests.filter((r) => r.type === 'user').map((r) => r.id.toLowerCase()));
+  const askedAgain = (login: string | null) =>
+    login !== null && asked.has(`user:${login.toLowerCase()}`);
+  const standing = reviews.some((r) => r.state === 'approved' && !askedAgain(r.author));
+  return standing ? decision : 'review_required';
+}
+
 /** Maps one GraphQL PullRequest node to an item of `kind`. */
 export function toItem(kind: string, pr: Json, viewer: string | null): ItemInput | null {
   const repo = str(obj(pr.repository)?.nameWithOwner);
   const number = num(pr.number);
   if (!repo || number === null) return null;
   const requests = reviewRequests(pr);
+  const reviews = latestReviews(pr);
   const mergeable = lower(pr.mergeable);
   const data: Record<string, unknown> = {
     repo,
     number,
     author: str(obj(pr.author)?.login),
     isDraft: bool(pr.isDraft) ?? false,
-    reviewDecision: lower(pr.reviewDecision),
+    reviewDecision: reviewDecision(lower(pr.reviewDecision), reviews, requests),
     checks: checks(pr),
     mergeable,
     hasConflicts: conflicts(mergeable),
@@ -161,13 +191,7 @@ export function toItem(kind: string, pr: Json, viewer: string | null): ItemInput
     changedFiles: num(pr.changedFiles),
     comments: num(obj(pr.comments)?.totalCount),
     reviewRequests: requests,
-    latestReviews: arr(obj(pr.latestReviews)?.nodes)
-      .map(obj)
-      .filter((r): r is Json => r !== undefined)
-      .map((r) => {
-        const author = str(obj(r.author)?.login);
-        return { id: author ?? 'ghost', author, state: lower(r.state) };
-      }),
+    latestReviews: reviews,
   };
   if (kind === KIND_TO_REVIEW) {
     const direct = requests.some((r) => r.type === 'user' && isViewer(r.login, viewer));
