@@ -220,7 +220,8 @@ export function App() {
   );
   const firstSync = collectors.find((c) => c.name === 'github-prs')?.firstSyncedAt ?? null;
   const reviews = useMemo(() => reviewRequests(items, firstSync), [items, firstSync]);
-  // `now` ticks every 30 seconds, so the list turns to the new day soon after midnight.
+  // `now` ticks every 30 seconds, so an ended event leaves the list, and the list turns to the
+  // new day, soon after.
   const events = useMemo(() => agenda(items, now), [items, now]);
   const mail = useMemo(() => mailView(items), [items]);
   const personal = useMemo(

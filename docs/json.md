@@ -59,7 +59,7 @@ A command that fails before its normal output prints, with `--json`:
 | `repo`, `number`                                     | string, number  | `owner/name`, and the number                                                                                                            |
 | `author`                                             | string \| null  | login                                                                                                                                   |
 | `isDraft`                                            | boolean         |                                                                                                                                         |
-| `reviewDecision`                                     | string \| null  | `approved`, `changes_requested`, `review_required`, or null                                                                             |
+| `reviewDecision`                                     | string \| null  | `approved`, `changes_requested`, `review_required`, or null; see below                                                                  |
 | `checks`                                             | object \| null  | the head commit's checks: `{ state, total, counts }`; `state` `success`, `failure`, `pending`, `error` or `expected`; `counts` by state |
 | `mergeable`                                          | string \| null  | `mergeable` or `conflicting`; while GitHub says `unknown`, the last known value is kept                                                 |
 | `hasConflicts`                                       | boolean \| null | from `mergeable`                                                                                                                        |
@@ -73,6 +73,8 @@ A command that fails before its normal output prints, with `--json`:
 | `reviewRequestedAt`                                  | string \| null  | `pr_waiting` only: when a reviewer still pending was last asked; null when not known; see below                                         |
 
 A review request's `name` is the person's or the team's name on GitHub, null when they have none. `reviewRequestedAt` is the newest of a pull request's last 10 review request events whose reviewer is still in `reviewRequests`: asking a pending reviewer again moves it; a request for Copilot (made on every push), or for someone who has since reviewed or was removed, does not. Null when none of those 10 is for a pending reviewer.
+
+`reviewDecision` is GitHub's, except that `approved` holds only while a reviewer not in `reviewRequests` has approved: GitHub keeps APPROVED when the author asks an approver to review again, and cockpit says `review_required` until someone approves again. One reviewer's approval while another's request is pending stays `approved`.
 
 `threadsToAnswer` counts the first 100 review threads of a pull request; one with more is counted short, and the sync warns naming it.
 

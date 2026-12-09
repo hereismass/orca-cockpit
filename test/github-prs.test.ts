@@ -152,6 +152,26 @@ describe('github-prs collector', () => {
     expect(row?.data.reviewRequestedAt).toBe('2026-11-19T09:00:00.000Z');
   });
 
+  it.each([
+    // GitHub keeps APPROVED when the approver is asked again, and drops their review.
+    ['the approver was asked again', ['tim-example'], [], 'review_required'],
+    ['asked again, approval still listed', ['tim-example'], ['tim-example'], 'review_required'],
+    ['another reviewer has not answered yet', ['nora-example'], ['Tim-Example'], 'approved'],
+  ])('says approved only while an approval stands: %s', async (_, asked, approvers, decision) => {
+    const body = clone(fixture('github-search.json')) as Search;
+    const pr = body.data.authored.nodes.find((n) => n.number === 12) as Json;
+    pr.reviewDecision = 'APPROVED';
+    pr.reviewRequests = {
+      nodes: asked.map((login) => ({ requestedReviewer: { __typename: 'User', login } })),
+    };
+    pr.latestReviews = {
+      nodes: approvers.map((login) => ({ state: 'APPROVED', author: { login } })),
+    };
+    await syncOne(deps(github(body)), githubPrs);
+    const row = storedItems(store).find((r) => r.id.endsWith('dotfiles#12'));
+    expect(row?.data.reviewDecision).toBe(decision);
+  });
+
   it('fails on GraphQL errors and leaves the store alone', async () => {
     await syncOne(deps(github()), githubPrs);
     const before = storedItems(store);

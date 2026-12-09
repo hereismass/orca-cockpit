@@ -47,7 +47,7 @@ The rules every change is held to. Each one can be checked in a review.
 | worker, `browser-page.ts`      | the pairing file removed once its code has expired  | once, 2 min after Open in browser                                    |
 | worker, `worker.ts`            | `cockpit watch --json`, started again when it stops | always running; restarts after 2 s to 5 min                          |
 | `cockpit watch`, `watch.ts`    | has the store changed                               | every 2 s                                                            |
-| panel, `App.tsx`               | the clock, so ages stay right                       | every 30 s                                                           |
+| panel, `App.tsx`               | the clock, so ages and the Agenda stay right        | every 30 s                                                           |
 | panel, `bridge.ts`             | load again while the worker does not answer         | every 15 s                                                           |
 | panel, `bridge.ts`             | the workspaces' local servers (`envs.scan`)         | every 30 s and when shown, Orca at most every 10 s                   |
 | panel, `bridge.ts`             | an action's answer, else the worker did not answer  | once per action taken on, 10 min after it                            |
