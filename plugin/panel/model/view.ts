@@ -53,6 +53,15 @@ export interface PrView {
   askedAt: string | null;
   /** True when `askedAt` is when cockpit first saw the request; false when it is the PR's age. */
   askedKnown: boolean;
+  /** pr_to_review only: what happened since the owner's last review or comment, when it is back to them. */
+  back: {
+    at: string;
+    by: string | null;
+    comments: number;
+    replies: number;
+    askedAgain: boolean;
+    commits: number;
+  } | null;
 }
 
 const rec = (v: unknown): Record<string, unknown> =>
@@ -105,6 +114,21 @@ export function prView(item: JsonItem): PrView {
     requestedFrom: from === 'user' || from === 'team' ? from : null,
     askedAt: null,
     askedKnown: false,
+    back: backToYou(d.backToYou),
+  };
+}
+
+function backToYou(v: unknown): PrView['back'] {
+  const b = rec(v);
+  const at = str(b.at);
+  if (!at) return null;
+  return {
+    at,
+    by: str(b.by),
+    comments: num(b.comments) ?? 0,
+    replies: num(b.replies) ?? 0,
+    askedAgain: b.askedAgain === true,
+    commits: num(b.commits) ?? 0,
   };
 }
 

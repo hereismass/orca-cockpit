@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   answered,
+  dismissMention,
   mailToTodoist,
   openEnv,
   openLink,
@@ -216,12 +217,14 @@ describe('what a click sends the worker', () => {
     await openLink(url);
     await showWorkspace(ws);
     await openEnv(ws, 6006);
+    await dismissMention('github-prs:mention:9001');
     expect(calls).toEqual([
       { name: 'mail.open', input: { id } },
       { name: 'mail.todoist', input: { id } },
       { name: 'link.open', input: { url } },
       { name: 'workspace.show', input: { id: ws } },
       { name: 'envs.open', input: { id: ws, port: 6006 } },
+      { name: 'mention.dismiss', input: { id: 'github-prs:mention:9001' } },
     ]);
   });
 

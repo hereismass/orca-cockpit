@@ -108,6 +108,11 @@ export function isViewer(login: string | null, viewer: string | null): boolean {
   return login !== null && viewer !== null && login.toLowerCase() === viewer.toLowerCase();
 }
 
+/** A GitHub App, or an account whose login ends in `[bot]`: an author that is not a person. */
+export function isBot(author: Json | undefined): boolean {
+  return author?.__typename === 'Bot' || /\[bot\]$/i.test(str(author?.login) ?? '');
+}
+
 /**
  * Unresolved review threads whose last comment is not the viewer's: bots' and deleted accounts'
  * count too. Null when the threads were not read.

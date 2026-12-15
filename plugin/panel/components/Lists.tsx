@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { type ActionResult, doneNoteOver, NOT_ANSWERING } from '../model/actions';
+import { backLine, type ToReviewView } from '../model/back';
 import type { ReviewPromptText, ReviewShow, ReviewStart } from '../model/contract';
 import { age } from '../model/format';
 import { prName, prStates, reviewWord } from '../model/places';
@@ -8,6 +9,7 @@ import { copiedNote, type ReviewView, reviewMarker, startedNote } from '../model
 import type { TaskView } from '../model/tasks';
 import type { PrView, WorkspaceView } from '../model/view';
 import { DoneNote, Section } from './bits';
+import { MentionRow } from './Mentions';
 import { Block, GroupRow, PartLine, Place, PrPlace, RepoGroupItem, TicketLine } from './Row';
 import type { TicketAction } from './StartWork';
 import { type WorkspaceControl, WorkspaceControls, WorkspaceNotes } from './WorkspaceControls';
@@ -21,6 +23,8 @@ export interface ReviewActions {
   prompt: (id: string) => Promise<ActionResult<ReviewPromptText>>;
   /** Puts text on the clipboard; false when the browser would not. */
   copy: (text: string) => Promise<boolean>;
+  /** Dismiss on a mention, kept in cockpit's store only. */
+  dismiss: (id: string) => Promise<ActionResult<object>>;
 }
 
 /**
@@ -48,6 +52,7 @@ function ReviewRow({
   setNote,
   shared,
   group,
+  back,
 }: {
   p: PrView;
   review: ReviewView | undefined;
@@ -64,6 +69,8 @@ function ReviewRow({
   shared: Set<string>;
   /** The repository of the heading it is under: its pull request is then named by number. */
   group: string | null;
+  /** In Back to you: what happened since the owner's last review or comment. */
+  back?: string;
 }) {
   const canAct = actions.ready && !note?.busy;
   const start = async () => {
@@ -185,6 +192,7 @@ function ReviewRow({
           </>
         }
       >
+        {back && <p className="back-line">{back}</p>}
         <PartLine
           left={
             // The review workspace's state where a workspace's goes, then who it is from.
@@ -230,9 +238,14 @@ function ReviewRow({
 /** Past this many rows, To review lists the rest only on demand, so My work stays in sight. */
 const TO_REVIEW_SHOWN = 5;
 
-/** The pull requests waiting for the owner's review; not shown at all when there are none. */
+/**
+ * The pull requests waiting for the owner's review: first those back to them, then the mentions
+ * of them on nothing listed, both in full, then the others by repository. Not shown at all when
+ * there are none.
+ */
 export function ToReview({
   prs,
+  view,
   reviews,
   workspaces,
   projects,
@@ -245,6 +258,8 @@ export function ToReview({
   shared = new Set(),
 }: {
   prs: PrView[];
+  /** `prs` in Back to you and the rest, and the Mentions group (`toReviewView`). */
+  view: ToReviewView;
   reviews: Map<string, ReviewView>;
   /** Each review workspace, by its pull request's id (`MyWorkView.inReview`). */
   workspaces: Map<string, WorkspaceView>;
@@ -262,9 +277,27 @@ export function ToReview({
 }) {
   const [notes, setNotes] = useState<Record<string, RowNote | undefined>>({});
   const [showAll, setShowAll] = useState(false);
-  const groups = useMemo(() => byRepo(prs, (p) => p.repo, projects), [prs, projects]);
-  if (prs.length === 0) return null;
-  const more = prs.length - TO_REVIEW_SHOWN;
+  const groups = useMemo(() => byRepo(view.rest, (p) => p.repo, projects), [view.rest, projects]);
+  if (prs.length === 0 && view.mentions.length === 0) return null;
+  const more = view.rest.length - TO_REVIEW_SHOWN;
+  const row = (p: PrView, group: string | null, back?: string) => (
+    <ReviewRow
+      key={p.id}
+      p={p}
+      review={reviews.get(p.id)}
+      workspace={workspaces.get(p.id)}
+      tasks={tasks.get(p.id) ?? []}
+      ticketAction={ticketAction}
+      ctl={ctl}
+      now={now}
+      actions={actions}
+      note={notes[p.id]}
+      setNote={(note) => setNotes((all) => ({ ...all, [p.id]: note }))}
+      shared={shared}
+      group={group}
+      {...(back ? { back } : {})}
+    />
+  );
   // The limit counts rows in the groups' order, not headings: a group past it is not shown.
   const shown = new Set(
     groups.flatMap((g) => g.rows).slice(0, showAll ? undefined : TO_REVIEW_SHOWN),
@@ -272,6 +305,31 @@ export function ToReview({
   return (
     <Section id="to-review" title="To review" count={prs.length} stale={stale}>
       <ul className="list">
+        {view.back.length > 0 && (
+          <RepoGroupItem
+            name="Back to you"
+            full={null}
+            count={view.back.length}
+            rows={view.back.map((b) => row(b.pr, null, backLine(b, now)))}
+          />
+        )}
+        {view.mentions.length > 0 && (
+          <RepoGroupItem
+            name="Mentions"
+            full={null}
+            count={view.mentions.length}
+            rows={view.mentions.map((m) => (
+              <MentionRow
+                key={m.id}
+                m={m}
+                now={now}
+                shared={shared}
+                canAct={actions.ready}
+                dismiss={actions.dismiss}
+              />
+            ))}
+          />
+        )}
         {groups.map((g) => {
           const rows = g.rows.filter((p) => shown.has(p));
           return (
@@ -281,23 +339,7 @@ export function ToReview({
                 name={g.name}
                 full={g.repo}
                 count={g.rows.length}
-                rows={rows.map((p) => (
-                  <ReviewRow
-                    key={p.id}
-                    p={p}
-                    review={reviews.get(p.id)}
-                    workspace={workspaces.get(p.id)}
-                    tasks={tasks.get(p.id) ?? []}
-                    ticketAction={ticketAction}
-                    ctl={ctl}
-                    now={now}
-                    actions={actions}
-                    note={notes[p.id]}
-                    setNote={(note) => setNotes((all) => ({ ...all, [p.id]: note }))}
-                    shared={shared}
-                    group={g.repo}
-                  />
-                ))}
+                rows={rows.map((p) => row(p, g.repo))}
               />
             )
           );

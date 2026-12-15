@@ -10,7 +10,9 @@ import {
   type Refusal,
   refusalAdvice,
 } from './github-api.js';
+import { BACK_BODY, backToYou, backUnknown } from './github-back-to-you.js';
 import { KIND_LINKED_PR, lookupWorkspacesAndLinked } from './github-linked.js';
+import { KIND_MENTION, lookupMentions, type MentionLookup } from './github-mentions.js';
 import {
   conflicts,
   isViewer,
@@ -50,6 +52,7 @@ import { KIND_WORKSPACE_PR, workspacePrId } from './workspace-pr.js';
  *
  * - `pr_to_review`: review requested from the user (directly or through a team).
  * - `pr_waiting`: authored by the user.
+ * - `mention`: an unread notification of a mention (`github-mentions.ts`).
  */
 
 /** What the panel, the suggested moves and `--json` read of a pull request. */
@@ -102,7 +105,7 @@ const OWN_BODY = `reviewThreads(first: ${THREADS_PAGE}) {
 const SINGLE_QUERY = `
 query($owner: String!, $name: String!, $number: Int!, $reviewQuery: String!) {
   viewer { login }
-  repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pr ${OWN_BODY} } }
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pr ${OWN_BODY} ${BACK_BODY} } }
   review: search(type: ISSUE, query: $reviewQuery, first: 100) {
     issueCount
     nodes { ... on PullRequest { number } }
@@ -116,6 +119,13 @@ const LISTS: Record<ListKey, { kind: string; label: string }> = {
 };
 
 const prKey = (repo: string, number: number) => `${repo.toLowerCase()}#${number}`;
+
+/** `toItem`, and for a pull request to review whether it is back to the owner (`backToYou`). */
+function prItem(kind: string, pr: Json, viewer: string | null): ItemInput | null {
+  const item = toItem(kind, pr, viewer);
+  if (item && kind === KIND_TO_REVIEW) item.data.backToYou = backToYou(pr, viewer);
+  return item;
+}
 
 /** `fields` of every pull request the searches found, by number, each asked once. */
 async function lookupDetails(
@@ -138,20 +148,34 @@ async function lookupDetails(
 }
 
 /**
- * One search's pull requests with their fields, and what only the owner's need (`OWN_BODY`) when
- * `own` holds them. One refused on lookup is a refusal of its organisation; one GitHub no longer finds
- * (closed in between) is left out, and the count check (`outcome`) then marks nothing gone.
+ * One search's pull requests with their fields, and what only the owner's need (`OWN_BODY`) or
+ * only those to review need (`BACK_BODY`) when `extra` holds them. One refused on lookup is a
+ * refusal of its organisation; one GitHub no longer finds (closed in between) is left out, and
+ * the count check (`outcome`) then marks nothing gone.
  */
-function withDetails(list: Hits, details: Map<string, PrLookup>, own: Map<string, PrLookup>): Hits {
+function withDetails(
+  list: Hits,
+  details: Map<string, PrLookup>,
+  extra: Map<string, PrLookup>,
+): Hits {
   const hits: Json[] = [];
   const refused = [...list.refused];
   for (const hit of list.hits) {
     const key = prKey(str(obj(hit.repository)?.nameWithOwner) ?? '', num(hit.number) ?? 0);
     const a = details.get(key);
-    const o = own.get(key);
-    const { reviewThreads, lastRequests } = (o?.status === 'found' && o.nodes[0]) || {};
+    const o = extra.get(key);
+    const { reviewThreads, lastRequests, backComments, backReviews, backRequests, backCommits } =
+      (o?.status === 'found' && o.nodes[0]) || {};
     if (a?.status === 'found' && a.nodes[0])
-      hits.push({ ...a.nodes[0], reviewThreads, lastRequests });
+      hits.push({
+        ...a.nodes[0],
+        reviewThreads,
+        lastRequests,
+        backComments,
+        backReviews,
+        backRequests,
+        backCommits,
+      });
     else if (a?.status === 'refused') refused.push(a.refusal);
   }
   return { ...list, hits, refused };
@@ -169,9 +193,31 @@ function threadWarnings(lists: { kind: string; outcome: SearchOutcome }[]): stri
     );
 }
 
+/** Pull requests to review too busy to tell whether they are back to the owner (`backUnknown`). */
+function backWarnings(
+  lists: { kind: string; outcome: SearchOutcome }[],
+  viewer: string | null,
+): string[] {
+  return lists
+    .filter((l) => l.kind === KIND_TO_REVIEW)
+    .flatMap((l) => l.outcome.nodes)
+    .filter((pr) => backUnknown(pr, viewer))
+    .map(
+      (pr) =>
+        `${str(obj(pr.repository)?.nameWithOwner)}#${num(pr.number)} has more comments or reviews than cockpit reads, none of them yours: whether it is back to you cannot be told.`,
+    );
+}
+
 export const githubPrs: Collector = {
   name: SOURCE,
-  kinds: [KIND_TO_REVIEW, KIND_WAITING, KIND_WORKSPACE_PR, KIND_LINKED_PR, KIND_RELEASE],
+  kinds: [
+    KIND_TO_REVIEW,
+    KIND_WAITING,
+    KIND_WORKSPACE_PR,
+    KIND_LINKED_PR,
+    KIND_RELEASE,
+    KIND_MENTION,
+  ],
   // Activity time ticks with every comment or push, and check counts move on every sync while
   // CI runs; the meaningful parts (checks.state, comments, additions, ...) are logged anyway.
   volatileFields: [/^updatedAt$/, /^data\.checks\.(total|counts\..*)$/],
@@ -220,16 +266,26 @@ export const githubPrs: Collector = {
     );
     const found = searches.flatMap((s) => (s.hits ? [s.hits] : []));
     const viewer = found.find((h) => h.viewer !== null)?.viewer ?? null;
-    // The fields of what both found, and what only the owner's own need, side by side.
+    // The fields of what both found, what only the owner's own need and what only those to
+    // review need, side by side; and the mentions, which need the owner's login.
     const authored = searches.find((s) => s.key === 'authored')?.hits;
+    const toReview = searches.find((s) => s.key === 'review')?.hits;
+    const mentionLookup: Promise<MentionLookup & { error: string | null }> = lookupMentions(
+      ctx,
+      viewer,
+    ).then(
+      (r) => ({ ...r, error: null }),
+      (err: unknown) => ({ items: [], complete: false, warnings: [], error: messageOf(err) }),
+    );
     const lookup = (lists: Hits[], fields: string) =>
       lookupDetails(ctx, lists, fields).then(
         (map) => ({ map, error: null }),
         (err: unknown) => ({ map: new Map<string, PrLookup>(), error: messageOf(err) }),
       );
-    const [details, own] = await Promise.all([
+    const [details, own, back] = await Promise.all([
       lookup(found, PR_BODY),
       lookup(authored ? [authored] : [], OWN_BODY),
+      lookup(toReview ? [toReview] : [], BACK_BODY),
     ]);
     const lists: { kind: string; outcome: SearchOutcome }[] = [];
     const failed = new Map<string, string[]>();
@@ -242,11 +298,11 @@ export const githubPrs: Collector = {
         failed.set(error ?? '', [...(failed.get(error ?? '') ?? []), label]);
         continue;
       }
-      const h = withDetails(s.hits, details.map, own.map);
+      const h = withDetails(s.hits, details.map, s.key === 'review' ? back.map : own.map);
       lists.push({ kind, outcome: outcome(label, h.hits, h.issueCount, h.refused) });
     }
     const items = lists
-      .flatMap((l) => l.outcome.nodes.map((pr) => toItem(l.kind, pr, viewer)))
+      .flatMap((l) => l.outcome.nodes.map((pr) => prItem(l.kind, pr, viewer)))
       .filter((i): i is ItemInput => i !== null);
 
     // Organisations that refused, by lowercase login: their stored rows stay untouched.
@@ -268,6 +324,10 @@ export const githubPrs: Collector = {
     items.push(...releases.items);
     const e = releases.error;
     if (e !== null) failed.set(e, [...(failed.get(e) ?? []), 'releases']);
+    const mentions = await mentionLookup;
+    items.push(...mentions.items);
+    const m = mentions.error;
+    if (m !== null) failed.set(m, [...(failed.get(m) ?? []), 'mentions']);
 
     const complete = Object.fromEntries(lists.map((l) => [l.kind, l.outcome.complete]));
     const error = [...failed].map(([e, labels]) => `${labels.join(' and ')}: ${e}`).join('; ');
@@ -276,6 +336,7 @@ export const githubPrs: Collector = {
       items,
       covers: (row) => {
         if (row.kind === KIND_RELEASE) return releases.error === null;
+        if (row.kind === KIND_MENTION) return mentions.complete;
         if (row.kind === KIND_WORKSPACE_PR || row.kind === KIND_LINKED_PR) {
           return workspaces.error === null && !workspaces.refused.has(row.id);
         }
@@ -287,9 +348,14 @@ export const githubPrs: Collector = {
         ...lists.map((l) => l.outcome.warning),
         ...refusalWarnings(refusedOrgs, unexplained),
         ...threadWarnings(lists),
+        ...backWarnings(lists, viewer),
+        ...mentions.warnings,
         own.error === null || !lists.some((l) => l.kind === KIND_WAITING)
           ? null
           : `The review comments to answer and the review requests of your pull requests could not be read (${own.error}); they show as unknown until the next sync.`,
+        back.error === null || !lists.some((l) => l.kind === KIND_TO_REVIEW)
+          ? null
+          : `Whether the pull requests to review are back to you could not be read (${back.error}); none shows as back to you until the next sync.`,
         workspaces.error === null
           ? null
           : `The pull requests of Orca workspaces and of your tickets could not be looked up (${workspaces.error}); their last known state was kept.`,
@@ -339,7 +405,7 @@ export const githubPrs: Collector = {
 
     const result: RefreshResult = { items: [], gone: [] };
     const decide = (kind: string, qualifies: boolean | null) => {
-      const item = toItem(kind, node, viewer);
+      const item = prItem(kind, node, viewer);
       const row = rows.get(ids[kind] ?? '');
       // Not sure: keep the row's current standing, only refreshing its fields.
       const keep = qualifies ?? (row !== undefined && row.goneAt === null);

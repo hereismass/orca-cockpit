@@ -19,7 +19,7 @@ Your day:
 
 Your work:
 
-- **To review**: the pull requests waiting for your review, with their Notion tickets.
+- **To review**: the pull requests waiting for your review, with their Notion tickets. Those answered since your last review or comment, or where someone mentioned you, come first under **Back to you**, saying who did what; other unread GitHub mentions of you are under **Mentions**, each with **Dismiss**.
 - **My work**: one row per piece of work, with its Notion ticket, its pull requests and its Orca workspaces together.
 - Your open pull requests say whom they wait on, since when, and how many review comments wait for your answer.
 - **Ready for dev**: the tickets nobody has taken yet, a count per board.
@@ -150,7 +150,7 @@ cockpit setup status|google|notion|launch|action|browser|bot   # set up, by flag
 cockpit update                        # pull, install, build and update the plugin (see Updating)
 ```
 
-Kinds: `pr_to_review`, `pr_waiting`, `workspace_pr` (a workspace's pull request as GitHub says), `workspace`, `event`, `mail`, `task` (`data.mine` says whether it is yours), `personal_task` (Todoist). Every read command takes `--json`, version 3; its contract is [docs/json.md](docs/json.md). `sync` exits `1` when a collector fails (it leaves its rows as they were and does not stop the others); bad usage exits `2`. Tables print one line per value, without control characters, so an escape sequence in a title never reaches the terminal. All collectors only read: they never change anything on GitHub, in Orca, in Google, in Notion or in Todoist.
+Kinds: `pr_to_review`, `pr_waiting`, `workspace_pr` (a workspace's pull request as GitHub says), `mention` (an unread GitHub mention of you), `workspace`, `event`, `mail`, `task` (`data.mine` says whether it is yours), `personal_task` (Todoist). Every read command takes `--json`, version 3; its contract is [docs/json.md](docs/json.md). `sync` exits `1` when a collector fails (it leaves its rows as they were and does not stop the others); bad usage exits `2`. Tables print one line per value, without control characters, so an escape sequence in a title never reaches the terminal. All collectors only read: they never change anything on GitHub, in Orca, in Google, in Notion or in Todoist.
 
 ## Updating
 

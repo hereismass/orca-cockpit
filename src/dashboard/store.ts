@@ -66,6 +66,8 @@ export interface StoreAccess {
   addTaskChat(itemId: string): Promise<JsonTaskChat>;
   /** A request whose run did not start, dropped. */
   dropTaskChat(id: number): Promise<void>;
+  /** Dismiss on a listed mention, kept in the store only. */
+  dismissMention(id: string): Promise<void>;
   /** Notes by `cockpit` of one kind, newest first. */
   notes(q: { kind: string; limit?: number }): Promise<JsonNote[]>;
   /** A note as `cockpit`, through the worker's own way in. */
@@ -196,6 +198,9 @@ export function cockpitStore(
         .request as JsonTaskChat,
     dropTaskChat: async (id) => {
       await answer(['worker', 'task-chat', '--json', '--', 'drop', String(id)]);
+    },
+    dismissMention: async (id) => {
+      await answer(['worker', 'dismiss-mention', '--json', '--', id]);
     },
     notes: async (q) =>
       (

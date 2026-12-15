@@ -295,6 +295,11 @@ export function openLink(url: string): Promise<ActionResult<{ opened: string }>>
   return ask<{ opened: string }>('link.open', { url });
 }
 
+/** Dismiss on a mention: the worker keeps it dismissed in the store, by the row's id alone. */
+export function dismissMention(id: string): Promise<ActionResult<object>> {
+  return ask<object>('mention.dismiss', { id });
+}
+
 /** "Open in browser": the worker opens the browser page with a one-time pairing code. Orca's
  * frames only: the worker answers it only from Orca, never from the browser page. */
 export function openInBrowser(): Promise<ActionResult<{ opened: string }>> {
@@ -531,6 +536,11 @@ export function useStore(): Store {
       show: (id: string) => ask<ReviewShow>('review.show', { id }),
       prompt: (id: string) => ask<ReviewPromptText>('review.prompt', { id }),
       copy,
+      dismiss: async (id: string) => {
+        const r = await dismissMention(id);
+        if (r.ok) load();
+        return r;
+      },
     }),
     [ready, load],
   );

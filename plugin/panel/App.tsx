@@ -17,6 +17,7 @@ import { StartWork, type TicketAction } from './components/StartWork';
 import { useTicketMoves } from './components/TicketMove';
 import { useWorkspaceControl, type WorkspaceActions } from './components/WorkspaceControls';
 import { agenda } from './model/agenda';
+import { mentionsOf, toReviewView } from './model/back';
 import { bots } from './model/bots';
 import type { JsonItem } from './model/contract';
 import { ago } from './model/format';
@@ -124,6 +125,19 @@ export function Work({
       </button>
     );
   const { reviewing, tasks, work } = useMemo(() => workLists(reviews, items), [reviews, items]);
+  // The unread mentions: on a listed pull request's row, else To review's Mentions group.
+  const { toReview, mentions } = useMemo(() => {
+    const all = mentionsOf(items);
+    const keys = new Set(
+      [...work.rows, ...work.hidden].flatMap((r) =>
+        r.parts.flatMap((p) => (p.pr ? [p.pr.key] : [])),
+      ),
+    );
+    return {
+      toReview: toReviewView(reviews, all, keys),
+      mentions: new Map(all.filter((m) => keys.has(m.key)).map((m) => [m.key, m])),
+    };
+  }, [items, reviews, work]);
   const ready = useMemo(() => readyForDev(items), [items]);
   // Two listed repositories with one short name: their pull requests are named with the owner.
   const shared = useMemo(
@@ -140,11 +154,17 @@ export function Work({
     [reviews, work],
   );
   // So that a new install with nothing to show reads as working, not as broken.
-  const nothing = quiet && reviews.length === 0 && work.rows.length === 0 && ready.length === 0;
+  const nothing =
+    quiet &&
+    reviews.length === 0 &&
+    toReview.mentions.length === 0 &&
+    work.rows.length === 0 &&
+    ready.length === 0;
   return (
     <div className="cols">
       <ToReview
         prs={reviews}
+        view={toReview}
         reviews={reviewing}
         workspaces={work.inReview}
         projects={work.projects}
@@ -183,6 +203,7 @@ export function Work({
         ])}
         ctl={ctl}
         shared={shared}
+        mentions={mentions}
       />
       <ReadyForDev boards={ready} stale={notion} ticketAction={ticketAction} />
       {personal}

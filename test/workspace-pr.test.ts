@@ -14,6 +14,7 @@ import {
   fixture,
   graphqlVars,
   isLookup,
+  isNotifications,
   ok,
   storedItems,
   tempStore,
@@ -88,7 +89,8 @@ describe('the pull request of each workspace', () => {
     expect(g.ok).toBe(true);
     expect(o.ok).toBe(true);
     const gh = run.calls.filter((c) => c.command === 'gh');
-    expect(gh).toHaveLength(3); // the two searches (nothing found), and all workspaces at once
+    // The two searches (nothing found), the unread notifications, and all workspaces at once.
+    expect(gh).toHaveLength(4);
     expect(gh.filter((c) => isLookup(c.args))).toHaveLength(1);
     // One `git remote` per repository (acme/widgets and secret-org/app), and one HEAD per
     // detached workspace (review-a, review-b): nothing else, each with a time limit.
@@ -241,6 +243,7 @@ describe('the pull request of each workspace', () => {
     const before = row(workspacePrId(ws('shipped')));
     const run = fakeRunner((command, args) => {
       if (command === 'git') return fakeGit(args, FOLDERS);
+      if (isNotifications(args)) return ok([]);
       if (!isLookup(args)) return ok(EMPTY_SEARCH);
       return {
         stdout: JSON.stringify({

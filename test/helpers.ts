@@ -172,6 +172,11 @@ export function isLookup(args: string[]): boolean {
   return (graphqlVars(args).query ?? '').includes('fragment lpr');
 }
 
+/** `gh api notifications?...`: the unread notifications' pages, which the mentions are read from. */
+export function isNotifications(args: string[]): boolean {
+  return args[0] === 'api' && (args[1] ?? '').startsWith('notifications');
+}
+
 /**
  * GitHub for github-prs, holding `body` (the `github-search.json` shape, with its `errors`): a
  * search gets its own list and that list's errors; a lookup by number gets the pull request from
@@ -187,6 +192,8 @@ export function answerSearch(
     errors?: unknown[];
   };
   const lists = b.data ?? {};
+  // No unread notification: no mention.
+  if (isNotifications(args)) return ok([]);
   if (isLookup(args)) {
     const known: Record<string, FakePr> = {};
     for (const n of [...(lists.review?.nodes ?? []), ...(lists.authored?.nodes ?? [])]) {

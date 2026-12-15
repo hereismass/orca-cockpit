@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { BoardRepository } from '../../../src/ticket-tie-rule';
 import { NOT_ANSWERING } from '../model/actions';
+import { type MentionView, mentionLine } from '../model/back';
 import { agentWords, prName, refParts, workspacePrStates } from '../model/places';
 import { type Heading, sameRepo, workGroups, workspaceInGroup } from '../model/repos';
 import { type AddTarget, addTarget } from '../model/ticket-add';
@@ -166,6 +167,7 @@ function PartBlock({
   shared,
   group,
   add,
+  mention,
 }: {
   part: WorkPart;
   ticketed: boolean;
@@ -176,6 +178,8 @@ function PartBlock({
   group: Heading | null;
   /** Add ticket on this block: its button and its note. */
   add?: { button: ReactNode; note: ReactNode };
+  /** An unread mention of the owner on its pull request. */
+  mention?: MentionView | undefined;
 }) {
   const { pr } = part;
   const [first, ...others] = part.workspaces;
@@ -214,6 +218,7 @@ function PartBlock({
       title={title}
       actions={title && (first || add) && controls(first)}
     >
+      {mention && <p className="back-line">{mentionLine(mention, now)}</p>}
       <PartLine left={state} right={where} actions={!title && (first || add) && controls(first)} />
       {add?.note}
       {first && notes(first)}
@@ -243,6 +248,7 @@ export function WorkRowItem({
   ticketAction,
   moves,
   add,
+  mentions,
 }: {
   row: WorkRow;
   now: Date;
@@ -254,6 +260,8 @@ export function WorkRowItem({
   /** The suggested moves of its tickets in Notion (`TicketMove.tsx`). */
   moves?: TicketMoves;
   add?: AddTickets;
+  /** Unread mentions of the owner, by pull request (`MentionView.key`). */
+  mentions?: Map<string, MentionView>;
 }) {
   const target = add && addTarget(row, add.repositories);
   const all = rowWorkspaces(row);
@@ -290,6 +298,7 @@ export function WorkRowItem({
           ctl={ctl}
           shared={shared}
           group={group}
+          mention={p.pr ? mentions?.get(p.pr.key) : undefined}
           add={
             target && add
               ? {
@@ -323,6 +332,7 @@ export function MyWork({
   add,
   newWork,
   nothing = false,
+  mentions,
 }: {
   view: MyWorkView;
   now: Date;
@@ -337,6 +347,8 @@ export function MyWork({
   newWork?: ReactNode;
   /** The whole panel has nothing to show: said under this heading, which comes first then. */
   nothing?: boolean;
+  /** Unread mentions of the owner, by pull request (`MentionView.key`). */
+  mentions?: Map<string, MentionView>;
 }) {
   const [showHidden, setShowHidden] = useState(false);
   const hiddenParts = [
@@ -370,6 +382,7 @@ export function MyWork({
       ticketAction={ticketAction}
       moves={moves}
       add={add}
+      mentions={mentions}
     />
   );
 

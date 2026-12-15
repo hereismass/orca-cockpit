@@ -28,6 +28,14 @@ export interface Pr {
   toAnswer?: number;
   /** Mine only: the reviewers asked and not answered yet, and how long since the last ask. */
   waiting?: { on: { login: string; name: string | null; team?: boolean }[]; since: number };
+  /** To review only: back to me since my last review or comment (`data.backToYou`). */
+  back?: {
+    ago: number;
+    comments?: number;
+    replies?: number;
+    askedAgain?: boolean;
+    commits?: number;
+  };
 }
 
 export const TO_REVIEW: Pr[] = [
@@ -38,6 +46,7 @@ export const TO_REVIEW: Pr[] = [
     author: 'river-k',
     seen: 3 * HOUR,
     opened: 1 * DAY,
+    back: { ago: 9 * 60_000, replies: 3, askedAgain: true },
   },
   {
     repo: 'northwind/atlas',
@@ -65,6 +74,7 @@ export const TO_REVIEW: Pr[] = [
     seen: 30 * DAY,
     opened: 31 * DAY,
     conflict: true,
+    back: { ago: 2 * HOUR, comments: 1, commits: 7 },
   },
   {
     repo: 'northwind/build-tools',
@@ -201,7 +211,21 @@ export function prItem(kind: 'pr_to_review' | 'pr_waiting', p: Pr): ItemInput {
       latestReviews: [],
       headRef: headRefOf(p),
       baseRef: 'main',
-      ...(kind === 'pr_to_review' ? { requestedFrom: p.team ? 'team' : 'user' } : {}),
+      ...(kind === 'pr_to_review'
+        ? {
+            requestedFrom: p.team ? 'team' : 'user',
+            backToYou: p.back
+              ? {
+                  at: at(p.back.ago),
+                  by: p.author,
+                  comments: p.back.comments ?? 0,
+                  replies: p.back.replies ?? 0,
+                  askedAgain: p.back.askedAgain === true,
+                  commits: p.back.commits ?? 0,
+                }
+              : null,
+          }
+        : {}),
       ...(kind === 'pr_waiting'
         ? {
             threadsToAnswer: p.toAnswer ?? 0,
@@ -211,6 +235,42 @@ export function prItem(kind: 'pr_to_review' | 'pr_waiting', p: Pr): ItemInput {
     },
   };
 }
+
+/**
+ * Unread mentions: one on a pull request to review (it joins Back to you), one on one of mine (a
+ * line on its row in My work), one on an issue cockpit does not list (the Mentions group).
+ */
+export const MENTIONS: ItemInput[] = (
+  [
+    ['31', 'northwind/ledger', 77, 'pull', 'Round currency totals at the edge only', 'ada-m', 40],
+    ['32', 'northwind/atlas', 415, 'pull', 'Keyboard shortcuts for zoom and pan', 'nora-l', 90],
+    [
+      '33',
+      'northwind/handbook',
+      12,
+      'issues',
+      'Where do new joiners find the map styles?',
+      'jun-p',
+      200,
+    ],
+  ] as const
+).map(([thread, repo, number, type, title, by, minutes]) => ({
+  id: `github-prs:mention:${thread}`,
+  kind: 'mention',
+  title,
+  url: `https://github.com/${repo}/${type}/${number}`,
+  state: null,
+  sourceUpdatedAt: at(minutes * 60_000),
+  data: {
+    thread,
+    reason: 'mention',
+    repo,
+    number,
+    type: type === 'pull' ? 'pull_request' : 'issue',
+    by,
+    mentionedAt: at(minutes * 60_000),
+  },
+}));
 
 export interface Ws {
   name: string;

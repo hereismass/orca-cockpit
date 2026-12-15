@@ -325,7 +325,7 @@ describe('cockpit binary', () => {
       );
       writeFileSync(
         gh,
-        `#!/bin/sh\ncase "$*" in *"fragment lpr"*) exec /bin/cat "${lookup}" ;; esac\nexec /bin/cat "${fixtures}github-search.json"\n`,
+        `#!/bin/sh\ncase "$*" in "api notifications"*) echo "[]"; exit 0 ;; *"fragment lpr"*) exec /bin/cat "${lookup}" ;; esac\nexec /bin/cat "${fixtures}github-search.json"\n`,
       );
       writeFileSync(orca, '#!/bin/sh\necho "orca is not running" >&2\nexit 3\n');
       chmodSync(gh, 0o755);
