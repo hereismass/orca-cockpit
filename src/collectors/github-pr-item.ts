@@ -7,6 +7,8 @@ import type { ItemInput } from './types.js';
 export const SOURCE = 'github-prs';
 export const KIND_TO_REVIEW = 'pr_to_review';
 export const KIND_WAITING = 'pr_waiting';
+/** An open pull request the owner reviewed, no longer asking them, that is back to them. */
+export const KIND_REVIEWED = 'pr_reviewed';
 
 export interface PrRef {
   repo: string;
@@ -106,6 +108,11 @@ export function conflicts(mergeable: unknown): boolean | null {
 
 export function isViewer(login: string | null, viewer: string | null): boolean {
   return login !== null && viewer !== null && login.toLowerCase() === viewer.toLowerCase();
+}
+
+/** A GitHub App, or an account whose login ends in `[bot]`: an author that is not a person. */
+export function isBot(author: Json | undefined): boolean {
+  return author?.__typename === 'Bot' || /\[bot\]$/i.test(str(author?.login) ?? '');
 }
 
 /**

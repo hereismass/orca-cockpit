@@ -22,6 +22,9 @@ import type { CollectorContext } from './types.js';
 // Sorted by creation time so offset paging stays steady while PRs are updated mid-sync.
 export const REVIEW_QUERY = 'is:pr is:open archived:false review-requested:@me sort:created-asc';
 const AUTHOR_QUERY = 'is:pr is:open archived:false author:@me sort:created-asc';
+/** Reviewed by the owner, no longer asking them, not theirs: shown only once back to them. */
+const REVIEWED_QUERY =
+  'is:pr is:open archived:false reviewed-by:@me -review-requested:@me -author:@me sort:created-asc';
 /** GitHub's largest search page; a result is only a number and a repository. */
 const PAGE_SIZE = 100;
 /** GitHub search returns at most 1000 results per query. */
@@ -68,7 +71,7 @@ function connection(v: unknown): Connection | null {
   };
 }
 
-export type ListKey = 'review' | 'authored';
+export type ListKey = 'review' | 'authored' | 'reviewed';
 
 export interface SearchOutcome {
   nodes: Json[];
@@ -108,7 +111,7 @@ export async function searchList(ctx: CollectorContext, key: ListKey): Promise<H
       throw new Error('gh api graphql: pagination did not end');
     const body = await graphql(ctx, searchQuery(key), {
       // `gh` keeps `query` for the query itself.
-      q: key === 'review' ? REVIEW_QUERY : AUTHOR_QUERY,
+      q: { review: REVIEW_QUERY, authored: AUTHOR_QUERY, reviewed: REVIEWED_QUERY }[key],
       after,
       pageSize: PAGE_SIZE,
     });

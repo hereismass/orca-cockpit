@@ -880,6 +880,27 @@ h2 .chip {
 .from {
   color: var(--text-muted);
 }
+/* Back to you, and a mention: what happened, in the warning colour, so it is not missed. */
+.back-line {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--warn);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.at-mark {
+  flex: none;
+  font-weight: 600;
+  color: var(--warn);
+}
+/* A mention's title is its link: it gives way like any title. */
+.mention-link {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  color: inherit;
+}
 
 /*
  * The title line, and a ticket's line: when it is too narrow, the title gives way

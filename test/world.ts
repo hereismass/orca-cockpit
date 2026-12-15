@@ -3,7 +3,15 @@ import { basename } from 'node:path';
 import { expect } from 'vitest';
 import type { RunResult } from '../src/lib/exec.js';
 import type { Json } from '../src/lib/json.js';
-import { answerLookups, type FakePr, fakeRunner, fixture, isLookup, ok } from './helpers.js';
+import {
+  answerLookups,
+  type FakePr,
+  fakeRunner,
+  fixture,
+  isLookup,
+  isNotifications,
+  ok,
+} from './helpers.js';
 
 /**
  * An invented Mac for the workspace tests: Orca's `worktree ps` (test/fixtures/orca-ps-cleanup.json),
@@ -21,6 +29,7 @@ export const EMPTY_SEARCH = {
     viewer: { login: 'octo-dev' },
     review: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
     authored: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+    reviewed: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
   },
 };
 
@@ -142,6 +151,7 @@ export function world(w: World = {}) {
       return ok(w.ps ?? fixture('orca-ps-cleanup.json'));
     }
     if (command !== 'gh') throw new Error(`unexpected command ${command}`);
+    if (isNotifications(args)) return ok([]);
     if (!isLookup(args)) return ok(EMPTY_SEARCH);
     return answerLookups(
       args,
@@ -223,6 +233,7 @@ export function mac(): Mac {
       throw new Error(`unexpected orca ${args.join(' ')}`);
     }
     if (command !== 'gh') throw new Error(`unexpected command ${command}`);
+    if (isNotifications(args)) return ok([]);
     if (!isLookup(args)) return ok(EMPTY_SEARCH);
     return answerLookups(args, PRS, BRANCHES, COMMITS as Record<string, Record<string, unknown>[]>);
   });

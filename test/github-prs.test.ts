@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parsePrRef } from '../src/collectors/github-pr-item.js';
 import { githubPrs } from '../src/collectors/github-prs.js';
 import type { Json } from '../src/lib/json.js';
+import { showBody } from '../src/read.js';
 import { defaultSettings } from '../src/settings.js';
 import { openStore, type Store } from '../src/store/db.js';
+import { dismissMention } from '../src/store/mention-dismiss.js';
 import { syncStates } from '../src/store/rows.js';
 import { refreshItem, syncOne } from '../src/sync/engine.js';
 import {
@@ -13,6 +15,7 @@ import {
   fixture,
   graphqlVars,
   isLookup,
+  isNotifications,
   ok,
   SAML_MESSAGE,
   storedItems,
@@ -20,7 +23,12 @@ import {
 } from './helpers.js';
 
 type Search = {
-  data: { viewer: Json; review: Json & { nodes: Json[] }; authored: Json & { nodes: Json[] } };
+  data: {
+    viewer: Json;
+    review: Json & { nodes: Json[] };
+    authored: Json & { nodes: Json[] };
+    reviewed: Json & { nodes: Json[] };
+  };
 };
 
 let store: Store;
@@ -59,18 +67,26 @@ describe('github-prs collector', () => {
     const run = github();
     const out = await syncOne(deps(run), githubPrs);
     expect(out).toMatchObject({ ok: true, seen: 4, appeared: 4 });
-    // One call per search, then one for the four pull requests' fields and one for the review
-    // threads of the two authored.
-    expect(run.calls).toHaveLength(4);
+    // One call per search (none reviewed and no longer asked), then one for the four pull
+    // requests' fields, one for the review threads of the two authored, one for what the two to
+    // review need to tell whether they are back to the owner, and one page of unread
+    // notifications (none: no mention to look up).
+    expect(run.calls).toHaveLength(7);
     expect(run.calls.every((c) => c.command === 'gh')).toBe(true);
-    expect(run.calls.every((c) => c.args[0] === 'api' && c.args[1] === 'graphql')).toBe(true);
+    expect(run.calls.filter((c) => isNotifications(c.args))).toHaveLength(1);
+    expect(
+      run.calls
+        .filter((c) => !isNotifications(c.args))
+        .every((c) => c.args[0] === 'api' && c.args[1] === 'graphql'),
+    ).toBe(true);
     const queries = run.calls.map((c) => arg(c.args, 'q')).filter((q) => q !== undefined);
-    expect(queries).toHaveLength(2);
-    expect(queries.some((q) => q.includes('review-requested:@me'))).toBe(true);
+    expect(queries).toHaveLength(3);
+    expect(queries.some((q) => q.includes(' review-requested:@me'))).toBe(true);
+    expect(queries.some((q) => q.includes('reviewed-by:@me -review-requested:@me'))).toBe(true);
     expect(queries.some((q) => q.includes('author:@me'))).toBe(true);
     // A fixed order keeps offset paging steady while PRs are updated mid-sync.
     expect(queries.every((q) => q.includes('sort:created-asc'))).toBe(true);
-    expect(run.calls.filter((c) => isLookup(c.args))).toHaveLength(2);
+    expect(run.calls.filter((c) => isLookup(c.args))).toHaveLength(3);
     expect(run.calls.map((c) => c.args.join(' ')).join(' ')).not.toMatch(
       /token|GH_TOKEN|GITHUB_TOKEN/i,
     );
@@ -172,6 +188,292 @@ describe('github-prs collector', () => {
     expect(row?.data.reviewDecision).toBe(decision);
   });
 
+  describe('back to you', () => {
+    const t = (h: number) => `2026-11-24T1${h}:00:00Z`;
+    const iso = (h: number) => `2026-11-24T1${h}:00:00.000Z`;
+    const user = (login: string) => ({ __typename: 'User', login });
+    const comment = (author: Json, h: number) => ({ createdAt: t(h), author });
+    const review = (
+      login: string,
+      h: number,
+      o: { body?: string; inline?: number; replies?: number; state?: string } = {},
+    ) => ({
+      submittedAt: t(h),
+      state: o.state ?? 'COMMENTED',
+      body: o.body ?? '',
+      author: user(login),
+      comments: {
+        nodes: [
+          ...Array.from({ length: o.inline ?? 0 }, () => ({ replyTo: null })),
+          ...Array.from({ length: o.replies ?? 0 }, () => ({ replyTo: { id: 'PRRC_1' } })),
+        ],
+      },
+    });
+    const asked = (who: string, h: number) => ({
+      createdAt: t(h),
+      actor: { login: 'jo-example' },
+      requestedReviewer: user(who),
+    });
+    const commit = (h: number) => ({ commit: { committedDate: t(h) } });
+    const back = (o: Partial<Record<string, unknown>>) => ({
+      at: null,
+      by: 'jo-example',
+      comments: 0,
+      replies: 0,
+      askedAgain: false,
+      commits: 0,
+      ...o,
+    });
+
+    // The owner is octo-dev; jo-example wrote the pull request.
+    it.each([
+      [
+        'not when the owner never reviewed nor commented',
+        { comments: [comment(user('jo-example'), 2)] },
+        null,
+      ],
+      [
+        'the author answered the owner, with commits since',
+        {
+          comments: [comment(user('octo-dev'), 1), comment(user('jo-example'), 3)],
+          commits: [commit(0), commit(2), commit(2)],
+        },
+        back({ at: iso(3), comments: 1, commits: 2 }),
+      ],
+      [
+        // Each reply in a thread is a review of its own, which GitHub's timeline leaves out.
+        'replies in three threads of a review, and asked again',
+        {
+          reviews: [
+            review('Octo-Dev', 1, { inline: 3 }),
+            review('jo-example', 2, { replies: 1 }),
+            review('jo-example', 2, { replies: 1 }),
+            review('jo-example', 2, { replies: 1 }),
+          ],
+          requests: [asked('octo-dev', 0), asked('octo-dev', 3)],
+        },
+        back({ at: iso(3), replies: 3, askedAgain: true }),
+      ],
+      [
+        'asked again, nothing said',
+        { reviews: [review('octo-dev', 1, { body: 'Close' })], requests: [asked('octo-dev', 2)] },
+        back({ at: iso(2), askedAgain: true }),
+      ],
+      [
+        'not for bots and commits alone',
+        {
+          comments: [
+            comment(user('octo-dev'), 1),
+            comment({ __typename: 'Bot', login: 'ci' }, 2),
+            comment(user('renovate[bot]'), 3),
+          ],
+          commits: [commit(2)],
+        },
+        null,
+      ],
+      [
+        'not once the owner commented again',
+        {
+          comments: [
+            comment(user('octo-dev'), 1),
+            comment(user('jo-example'), 2),
+            comment(user('octo-dev'), 3),
+          ],
+        },
+        null,
+      ],
+      [
+        "not for another reviewer's wordless approval, nor a request of someone else",
+        {
+          reviews: [review('octo-dev', 1, { body: 'Close' }), review('sam-example', 2)],
+          requests: [asked('sam-example', 3)],
+        },
+        null,
+      ],
+      [
+        // No longer asking the owner: listed (`pr_reviewed`) only while back to them.
+        'reviewed, no longer asked, and answered since',
+        {
+          reviewed: true,
+          reviews: [review('octo-dev', 1, { state: 'CHANGES_REQUESTED', body: 'Retry?' })],
+          comments: [comment(user('jo-example'), 2)],
+        },
+        back({ at: iso(2), comments: 1 }),
+      ],
+      [
+        'reviewed, no longer asked, not after an approval',
+        {
+          reviewed: true,
+          reviews: [review('octo-dev', 1, { state: 'APPROVED' })],
+          comments: [comment(user('jo-example'), 2)],
+        },
+        null,
+      ],
+    ])('%s', async (_, events, expected) => {
+      const body = clone(fixture('github-search.json')) as Search;
+      const pr = body.data.review.nodes.find((n) => n.number === 101) as Json;
+      const reviewed = 'reviewed' in events;
+      if (reviewed) {
+        body.data.review.nodes = body.data.review.nodes.filter((n) => n !== pr);
+        body.data.review.issueCount = body.data.review.nodes.length;
+        body.data.reviewed = { issueCount: 1, nodes: [pr] };
+      }
+      const conn = (nodes: unknown[] = []) => ({ totalCount: nodes.length, nodes });
+      const e = events as Record<string, unknown[] | undefined>;
+      pr.backComments = conn(e.comments);
+      pr.backReviews = conn(e.reviews);
+      pr.backRequests = conn(e.requests);
+      pr.backCommits = conn(e.commits);
+      await syncOne(deps(github(body)), githubPrs);
+      const kind = reviewed ? 'pr_reviewed' : 'pr_to_review';
+      const row = storedItems(store).find((r) => r.id === `github-prs:${kind}:acme/widgets#101`);
+      expect(row?.data.backToYou ?? null).toEqual(expected);
+    });
+  });
+
+  describe('mentions', () => {
+    const t = (h: number) => `2026-11-24T1${h}:00:00Z`;
+    const PR_MENTION = 'github-prs:mention:9001';
+    const ISSUE_MENTION = 'github-prs:mention:9002';
+    const note = (id: string, reason: string, type: string, url: string | null, h = 5): Json => ({
+      id,
+      reason,
+      unread: true,
+      updated_at: t(h),
+      subject: { type, title: `Subject ${id}`, url },
+    });
+    const api = 'https://api.github.com/repos';
+    const said = (login: string, h: number | string, body: string, bot = false) => ({
+      author: { __typename: bot ? 'Bot' : 'User', login },
+      body,
+      createdAt: typeof h === 'string' ? h : t(h),
+    });
+    /** GitHub's unread notifications, and each pull request or issue by `owner/name#n`. */
+    function notifying(notifications: Json[] | 'fails', nodes: Record<string, Json | 'refused'>) {
+      return fakeRunner((_c, args) => {
+        if (isNotifications(args)) {
+          return notifications === 'fails'
+            ? { stdout: '', stderr: 'gh: HTTP 502', code: 1 }
+            : ok(notifications);
+        }
+        const v = graphqlVars(args);
+        if (!(v.query ?? '').includes('issueOrPullRequest')) {
+          return answerSearch(args, fixture('github-search.json'));
+        }
+        const data: Json = {};
+        const errors: Json[] = [];
+        for (let i = 0; `o${i}` in v; i++) {
+          const node = nodes[`${v[`o${i}`]}/${v[`n${i}`]}#${v[`p${i}`]}`];
+          if (node === 'refused') {
+            data[`a${i}`] = null;
+            errors.push({ type: 'FORBIDDEN', path: [`a${i}`], message: SAML_MESSAGE });
+          } else data[`a${i}`] = { issueOrPullRequest: node ?? null };
+        }
+        return ok(errors.length ? { data, errors } : { data });
+      });
+    }
+    const PR_NODE = {
+      ...said('jo-example', 0, 'Adds a retry.'),
+      comments: {
+        nodes: [
+          said('jo-example', 1, 'Thanks! @Octo-Dev, does the backoff look right?'),
+          // A bot quoting the mention later, and someone naming another account.
+          said('ci', 3, '> @octo-dev, does the backoff look right?', true),
+          said('sam-example', 4, 'cc @octo-devs'),
+        ],
+      },
+      reviews: { nodes: [] },
+    };
+    const ISSUE_NODE = {
+      ...said('nora-example', 2, 'Where are the styles? @acme/maps'),
+      comments: { nodes: [] },
+    };
+    const NOTIFICATIONS = [
+      note('9001', 'mention', 'PullRequest', `${api}/acme/widgets/pulls/101`),
+      note('9002', 'team_mention', 'Issue', `${api}/acme/handbook/issues/12`),
+      note('9003', 'review_requested', 'PullRequest', `${api}/acme/widgets/pulls/101`),
+      note('9004', 'mention', 'Discussion', null),
+      note('9005', 'mention', 'PullRequest', `${api}/secret-org/app/pulls/3`, 6),
+      // Read after its one mention, unread again by a later comment: no new mention, no row.
+      {
+        ...note('9006', 'team_mention', 'Issue', `${api}/acme/handbook/issues/12`),
+        last_read_at: t(3),
+      },
+    ];
+    const NODES = {
+      'acme/widgets#101': PR_NODE,
+      'acme/handbook#12': ISSUE_NODE,
+      'secret-org/app#3': 'refused' as const,
+    };
+    const mention = (id: string) => storedItems(store).find((r) => r.id === id);
+
+    it("reads who mentioned the owner, and when, from GitHub's unread notifications", async () => {
+      const out = await syncOne(deps(notifying(NOTIFICATIONS, NODES)), githubPrs);
+      expect(out.ok).toBe(true);
+      expect(mention(PR_MENTION)).toMatchObject({
+        kind: 'mention',
+        title: 'Subject 9001',
+        url: 'https://github.com/acme/widgets/pull/101',
+        data: {
+          reason: 'mention',
+          repo: 'acme/widgets',
+          number: 101,
+          type: 'pull_request',
+          by: 'jo-example',
+          mentionedAt: '2026-11-24T11:00:00.000Z',
+        },
+      });
+      expect(mention(ISSUE_MENTION)).toMatchObject({
+        url: 'https://github.com/acme/handbook/issues/12',
+        data: { type: 'issue', by: 'nora-example', mentionedAt: '2026-11-24T12:00:00.000Z' },
+      });
+      // Refused: listed, without who nor when.
+      expect(mention('github-prs:mention:9005')?.data).toMatchObject({
+        by: null,
+        mentionedAt: null,
+      });
+      expect(mention('github-prs:mention:9006')).toBeUndefined();
+      expect(storedItems(store).filter((r) => r.kind === 'mention')).toHaveLength(3);
+      expect(out.warnings).toEqual([
+        expect.stringMatching(/^1 unread mention on GitHub not on a pull request/),
+      ]);
+    });
+
+    it('goes when read on GitHub or dismissed, a newer one comes back, and none goes when GitHub fails', async () => {
+      await syncOne(deps(notifying(NOTIFICATIONS, NODES)), githubPrs);
+      const dismissed = (id = ISSUE_MENTION) =>
+        showBody(store, 'mention', clock).items.find((i) => i.id === id)?.data.dismissedAt;
+      // Dismiss is cockpit's own: nothing is asked of GitHub.
+      const REFUSED = 'github-prs:mention:9005';
+      expect(dismissMention(store, ISSUE_MENTION, clock)).toBe(true);
+      expect(dismissMention(store, REFUSED, clock)).toBe(true);
+      expect(dismissMention(store, 'github-prs:mention:1', clock)).toBe(false);
+      expect(dismissed()).toBe(clock.toISOString());
+
+      // Mentions that cannot be read: the pull requests still sync, the mentions stay.
+      clock = new Date('2026-11-25T09:00:00.000Z');
+      const fails = await syncOne(deps(notifying('fails', NODES)), githubPrs);
+      expect(fails).toMatchObject({ ok: true, gone: 0 });
+      expect(fails.warnings).toEqual([expect.stringMatching(/mentions could not be read/)]);
+      // Opened on GitHub: no longer unread. The refused one changes, and stays dismissed.
+      const read = NOTIFICATIONS.filter((n) => n.id !== '9001').map((n) =>
+        n.id === '9005' ? { ...n, updated_at: '2026-11-25T08:30:00Z' } : n,
+      );
+      await syncOne(deps(notifying(read, NODES)), githubPrs);
+      expect(mention(PR_MENTION)?.goneAt).toBe(clock.toISOString());
+      expect(dismissed()).toBe('2026-11-25T08:00:00.000Z');
+      expect(dismissed(REFUSED)).toBe('2026-11-25T08:00:00.000Z');
+
+      // Mentioned again on the issue, after Dismiss: dismissed no longer.
+      const again = {
+        ...ISSUE_NODE,
+        comments: { nodes: [said('nora-example', '2026-11-25T08:45:00Z', 'Ping @acme/maps')] },
+      };
+      await syncOne(deps(notifying(read, { ...NODES, 'acme/handbook#12': again })), githubPrs);
+      expect(dismissed()).toBeNull();
+    });
+  });
+
   it('fails on GraphQL errors and leaves the store alone', async () => {
     await syncOne(deps(github()), githubPrs);
     const before = storedItems(store);
@@ -213,10 +515,13 @@ describe('github-prs collector', () => {
 
   it('keeps your pull requests when only their review threads cannot be read, and says so', async () => {
     await syncOne(deps(github()), githubPrs);
+    // The fields' lookup, as GitHub answers it, holds no review threads.
+    const noThreads = clone(fixture('github-search.json')) as Search;
+    for (const n of noThreads.data.authored.nodes) delete n.reviewThreads;
     const run = fakeRunner((_c, args) =>
       isLookup(args) && (graphqlVars(args).query ?? '').includes('reviewThreads')
         ? { stdout: '', stderr: 'gh: HTTP 502', code: 1 }
-        : answerSearch(args, fixture('github-search.json')),
+        : answerSearch(args, noThreads),
     );
     const out = await syncOne(deps(run), githubPrs);
     expect(out).toMatchObject({ ok: true, gone: 0 });
@@ -362,9 +667,9 @@ describe('github-prs collector', () => {
       const out = await syncOne(deps(run), githubPrs);
 
       expect(out).toMatchObject({ ok: true, error: null, changed: 1, gone: 1 });
-      // The two searches, the fields and the review threads of #12, then one call that looks up
-      // every missing pull request to name the org.
-      expect(run.calls).toHaveLength(5);
+      // The three searches, the fields and the review threads of #12, the unread
+      // notifications, then one call that looks up every missing pull request to name the org.
+      expect(run.calls).toHaveLength(7);
       expect(acmeRows()).toEqual(before);
       expect(rowsNow().find((r) => r.id.endsWith('dotfiles#12'))?.title).toBe(
         'Fix flaky clock test, take two',

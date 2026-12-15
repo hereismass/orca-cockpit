@@ -8,6 +8,7 @@ import {
   jsonItem,
 } from './output.js';
 import { type Store, storeVersion } from './store/db.js';
+import { dismissedAt } from './store/mention-dismiss.js';
 import { ITEM_COLUMNS, itemRow, type SqlItem, syncStates } from './store/rows.js';
 import { tieNotes, workNotes } from './store/task-notes.js';
 
@@ -79,6 +80,10 @@ export function showBody(
       const tie = ties.get(i.id);
       if (tie) i.data.tie = tie;
     }
+  }
+  if (items.some((i) => i.kind === 'mention')) {
+    const dismissed = dismissedAt(store.sqlite);
+    for (const i of items) if (i.kind === 'mention') i.data.dismissedAt = dismissed(i);
   }
   return {
     ok: true,

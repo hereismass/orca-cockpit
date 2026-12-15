@@ -98,6 +98,7 @@ export const REQUESTS = [
   'mail.open',
   'mail.todoist',
   'link.open',
+  'mention.dismiss',
   'envs.scan',
   'envs.open',
 ] as const;
@@ -697,6 +698,13 @@ export function startDashboard(o: DashboardOptions): Dashboard {
           break;
         case 'link.open':
           answer = await openLink(input);
+          break;
+        case 'mention.dismiss':
+          if (typeof input.id !== 'string')
+            return { ...refusal('usage', 'send { "id": "<the mention\'s item id>" }') };
+          await o.store.dismissMention(input.id);
+          changed();
+          answer = done({});
           break;
         case 'envs.scan':
           answer = done(await envs.scan());

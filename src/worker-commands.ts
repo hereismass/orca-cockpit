@@ -4,6 +4,7 @@ import type { Collector } from './collectors/types.js';
 import { addMessage } from './messages.js';
 import { addNote, pruneNotes } from './notes.js';
 import type { Store } from './store/db.js';
+import { dismissMention } from './store/mention-dismiss.js';
 import { moveCommand } from './store/task-move.js';
 import { tieCommand } from './store/task-tie.js';
 import { workCommand } from './store/task-work.js';
@@ -122,6 +123,14 @@ export function addWorkerCommands(
       } else if (op === 'drop' && /^\d+$/.test(id)) {
         ctx.json({ ok: true, dropped: dropTaskChat(ctx.store(), Number(id)) });
       } else throw ctx.usage('expected add <personal task id> or drop <request id>');
+    });
+  worker
+    .command('dismiss-mention <id>')
+    .option('--json')
+    .action((id: string) => {
+      if (!dismissMention(ctx.store(), id, ctx.now()))
+        throw ctx.usage('this mention is no longer listed');
+      ctx.json({ ok: true });
     });
   worker
     .command('note')

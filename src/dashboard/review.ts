@@ -417,7 +417,7 @@ export class Reviewer {
     );
   }
 
-  /** The repository and number of the `pr_to_review` row this id names. */
+  /** The repository and number of the pull request to review this id names (`prRow`). */
   private async prOf(
     id: string,
     opts: { allowGone?: boolean } = {},
@@ -431,14 +431,17 @@ export class Reviewer {
     return { repo, number };
   }
 
-  /** The `pr_to_review` row this id names, exactly (`cockpit show pr_to_review`). */
+  /**
+   * The `pr_to_review` row this id names, or the `pr_reviewed` one (back to the owner, under
+   * Back to you), exactly (`cockpit show <kind>`).
+   */
   private async prRow(id: string, opts: { allowGone?: boolean } = {}): Promise<JsonItem> {
-    const row =
-      typeof id === 'string' && id.startsWith(`${GITHUB_SOURCE}:pr_to_review:`)
-        ? (await this.o.store.show('pr_to_review', { includeGone: true })).items.find(
-            (r) => r.id === id,
-          )
-        : undefined;
+    const kind = ['pr_to_review', 'pr_reviewed'].find(
+      (k) => typeof id === 'string' && id.startsWith(`${GITHUB_SOURCE}:${k}:`),
+    );
+    const row = kind
+      ? (await this.o.store.show(kind, { includeGone: true })).items.find((r) => r.id === id)
+      : undefined;
     if (!row) throw new CockpitError('not_found', 'no pull request to review has this id');
     if (row.goneAt !== null && !opts.allowGone) {
       throw new CockpitError(

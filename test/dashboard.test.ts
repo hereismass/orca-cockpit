@@ -308,6 +308,10 @@ describe('what the panel may ask', () => {
       ['mail.todoist', { text: 'file this' }, 'usage'],
       ['mail.todoist', id, 'not_found'],
       ['mail.todoist', big(id, 4 * 1024), 'too_long'],
+      ['mention.dismiss', {}, 'usage'],
+      ['mention.dismiss', { id: 7 }, 'usage'],
+      // Through `cockpit worker dismiss-mention`: no such mention listed.
+      ['mention.dismiss', { id: 'github-prs:mention:1' }, 'usage'],
       ['dashboard.pause', {}, 'usage'],
       ['dashboard.pause', { paused: 'yes' }, 'usage'],
       ['link.open', {}, 'usage'],
