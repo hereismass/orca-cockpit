@@ -309,10 +309,10 @@ describe('github-prs collector', () => {
       subject: { type, title: `Subject ${id}`, url },
     });
     const api = 'https://api.github.com/repos';
-    const said = (login: string, h: number, body: string, bot = false) => ({
+    const said = (login: string, h: number | string, body: string, bot = false) => ({
       author: { __typename: bot ? 'Bot' : 'User', login },
       body,
-      createdAt: t(h),
+      createdAt: typeof h === 'string' ? h : t(h),
     });
     /** GitHub's unread notifications, and each pull request or issue by `owner/name#n`. */
     function notifying(notifications: Json[] | 'fails', nodes: Record<string, Json | 'refused'>) {
@@ -360,6 +360,11 @@ describe('github-prs collector', () => {
       note('9003', 'review_requested', 'PullRequest', `${api}/acme/widgets/pulls/101`),
       note('9004', 'mention', 'Discussion', null),
       note('9005', 'mention', 'PullRequest', `${api}/secret-org/app/pulls/3`, 6),
+      // Read after its one mention, unread again by a later comment: no new mention, no row.
+      {
+        ...note('9006', 'team_mention', 'Issue', `${api}/acme/handbook/issues/12`),
+        last_read_at: t(3),
+      },
     ];
     const NODES = {
       'acme/widgets#101': PR_NODE,
@@ -393,6 +398,7 @@ describe('github-prs collector', () => {
         by: null,
         mentionedAt: null,
       });
+      expect(mention('github-prs:mention:9006')).toBeUndefined();
       expect(storedItems(store).filter((r) => r.kind === 'mention')).toHaveLength(3);
       expect(out.warnings).toEqual([
         expect.stringMatching(/^1 unread mention on GitHub not on a pull request/),
@@ -401,28 +407,33 @@ describe('github-prs collector', () => {
 
     it('goes when read on GitHub or dismissed, a newer one comes back, and none goes when GitHub fails', async () => {
       await syncOne(deps(notifying(NOTIFICATIONS, NODES)), githubPrs);
-      const dismissed = () =>
-        showBody(store, 'mention', clock).items.find((i) => i.id === ISSUE_MENTION)?.data
-          .dismissedAt;
+      const dismissed = (id = ISSUE_MENTION) =>
+        showBody(store, 'mention', clock).items.find((i) => i.id === id)?.data.dismissedAt;
       // Dismiss is cockpit's own: nothing is asked of GitHub.
+      const REFUSED = 'github-prs:mention:9005';
       expect(dismissMention(store, ISSUE_MENTION, clock)).toBe(true);
+      expect(dismissMention(store, REFUSED, clock)).toBe(true);
       expect(dismissMention(store, 'github-prs:mention:1', clock)).toBe(false);
       expect(dismissed()).toBe(clock.toISOString());
 
-      // Opened on GitHub: no longer unread.
+      // Mentions that cannot be read: the pull requests still sync, the mentions stay.
       clock = new Date('2026-11-25T09:00:00.000Z');
       const fails = await syncOne(deps(notifying('fails', NODES)), githubPrs);
-      expect(fails).toMatchObject({ ok: false, gone: 0 });
-      expect(fails.error).toMatch(/mentions/);
-      const read = NOTIFICATIONS.filter((n) => n.id !== '9001');
+      expect(fails).toMatchObject({ ok: true, gone: 0 });
+      expect(fails.warnings).toEqual([expect.stringMatching(/mentions could not be read/)]);
+      // Opened on GitHub: no longer unread. The refused one changes, and stays dismissed.
+      const read = NOTIFICATIONS.filter((n) => n.id !== '9001').map((n) =>
+        n.id === '9005' ? { ...n, updated_at: '2026-11-25T08:30:00Z' } : n,
+      );
       await syncOne(deps(notifying(read, NODES)), githubPrs);
       expect(mention(PR_MENTION)?.goneAt).toBe(clock.toISOString());
       expect(dismissed()).toBe('2026-11-25T08:00:00.000Z');
+      expect(dismissed(REFUSED)).toBe('2026-11-25T08:00:00.000Z');
 
-      // Mentioned again on the issue: dismissed no longer.
+      // Mentioned again on the issue, after Dismiss: dismissed no longer.
       const again = {
         ...ISSUE_NODE,
-        comments: { nodes: [said('nora-example', 7, 'Ping @acme/maps')] },
+        comments: { nodes: [said('nora-example', '2026-11-25T08:45:00Z', 'Ping @acme/maps')] },
       };
       await syncOne(deps(notifying(read, { ...NODES, 'acme/handbook#12': again })), githubPrs);
       expect(dismissed()).toBeNull();
@@ -470,10 +481,13 @@ describe('github-prs collector', () => {
 
   it('keeps your pull requests when only their review threads cannot be read, and says so', async () => {
     await syncOne(deps(github()), githubPrs);
+    // The fields' lookup, as GitHub answers it, holds no review threads.
+    const noThreads = clone(fixture('github-search.json')) as Search;
+    for (const n of noThreads.data.authored.nodes) delete n.reviewThreads;
     const run = fakeRunner((_c, args) =>
       isLookup(args) && (graphqlVars(args).query ?? '').includes('reviewThreads')
         ? { stdout: '', stderr: 'gh: HTTP 502', code: 1 }
-        : answerSearch(args, fixture('github-search.json')),
+        : answerSearch(args, noThreads),
     );
     const out = await syncOne(deps(run), githubPrs);
     expect(out).toMatchObject({ ok: true, gone: 0 });

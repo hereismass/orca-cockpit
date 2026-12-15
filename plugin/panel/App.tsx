@@ -126,18 +126,10 @@ export function Work({
     );
   const { reviewing, tasks, work } = useMemo(() => workLists(reviews, items), [reviews, items]);
   // The unread mentions: on a listed pull request's row, else To review's Mentions group.
-  const { toReview, mentions } = useMemo(() => {
-    const all = mentionsOf(items);
-    const keys = new Set(
-      [...work.rows, ...work.hidden].flatMap((r) =>
-        r.parts.flatMap((p) => (p.pr ? [p.pr.key] : [])),
-      ),
-    );
-    return {
-      toReview: toReviewView(reviews, all, keys),
-      mentions: new Map(all.filter((m) => keys.has(m.key)).map((m) => [m.key, m])),
-    };
-  }, [items, reviews, work]);
+  const toReview = useMemo(
+    () => toReviewView(reviews, mentionsOf(items), work.rows),
+    [items, reviews, work],
+  );
   const ready = useMemo(() => readyForDev(items), [items]);
   // Two listed repositories with one short name: their pull requests are named with the owner.
   const shared = useMemo(
@@ -203,7 +195,7 @@ export function Work({
         ])}
         ctl={ctl}
         shared={shared}
-        mentions={mentions}
+        mentions={toReview.onWork}
       />
       <ReadyForDev boards={ready} stale={notion} ticketAction={ticketAction} />
       {personal}

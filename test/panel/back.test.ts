@@ -30,15 +30,14 @@ describe('To review: Back to you and Mentions', () => {
       mention('3', 'acme/handbook', 12),
       mention('4', 'acme/handbook', 13, { dismissedAt: NOW.toISOString() }),
     ];
-    const view = toReviewView(
-      reviewRequests(items, FIRST_SYNC),
-      mentionsOf(items),
-      new Set(['acme/tools#7']),
-    );
+    const view = toReviewView(reviewRequests(items, FIRST_SYNC), mentionsOf(items), [
+      { parts: [{ pr: { key: 'acme/tools#7' } }] },
+    ]);
     // Back to you: the one GitHub says is back, and the one with a mention, newest first.
     expect(view.back.map((b) => b.pr.number)).toEqual([2, 1]);
     expect(view.rest.map((p) => p.number)).toEqual([3]);
     // A mention on a pull request of My work is on its row there, not here.
     expect(view.mentions.map((m) => m.number)).toEqual([12]);
+    expect([...view.onWork.keys()]).toEqual(['acme/tools#7']);
   });
 });

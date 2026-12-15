@@ -11,7 +11,8 @@ import { GITHUB_SOURCE } from './workspace-pr.js';
  * The `mention` items: GitHub's own unread notifications of a mention of the owner, or of a
  * team of theirs, on a pull request or an issue. One leaves when GitHub marks it read (the owner
  * opened it there). Who mentioned them, and when, is the newest comment, review or description
- * that holds the mention, looked up in a call per 10 mentions; nothing of its words is kept.
+ * that holds the mention since the notification was last read, looked up in a call per 5
+ * mentions; nothing of its words is kept.
  */
 
 export const KIND_MENTION = 'mention';
@@ -21,8 +22,12 @@ const REASONS = new Set(['mention', 'team_mention']);
 const PAGE_SIZE = 50;
 /** Pages read at most: past this many unread notifications, none is marked gone. */
 const MAX_PAGES = 10;
-/** Pull requests and issues per call: their comments' words make a heavy answer. */
-const PER_CALL = 10;
+/**
+ * Pull requests and issues per call: their comments' words make a heavy answer. On 2026-12-15,
+ * 10 busy pull requests (up to 44 comments and 67 reviews) took 2 s and 413 KiB in one call, 5
+ * took 1.1 s and 165 KiB.
+ */
+const PER_CALL = 5;
 /** A notification thread's id, which the item's id holds. */
 const THREAD_ID = /^\d+$/;
 /** The API address of a notification's pull request or issue. */
@@ -41,6 +46,8 @@ interface Mention {
   type: 'pull_request' | 'issue';
   title: string;
   updatedAt: string | null;
+  /** When the owner last read the notification: a mention before it was read already. */
+  lastReadAt: string | null;
 }
 
 export interface MentionLookup {
@@ -80,6 +87,7 @@ function mention(n: Json): Mention | 'other' | null {
     type: m[3] === 'pulls' ? 'pull_request' : 'issue',
     title: str(subject?.title) ?? `${m[1]}/${m[2]}#${m[4]}`,
     updatedAt: toIso(n.updated_at),
+    lastReadAt: toIso(n.last_read_at),
   };
 }
 
@@ -131,8 +139,9 @@ function pattern(m: Mention, viewer: string): RegExp {
 }
 
 /**
- * The newest comment, review or description that holds the mention: a person's before a bot's,
- * as a bot often quotes a description. Null when none of what was read holds it.
+ * The newest comment, review or description that holds the mention, written since the
+ * notification was last read (a thread keeps its reason `mention` for later comments): a
+ * person's before a bot's, as a bot often quotes a description. Null when none read holds it.
  */
 function whoMentioned(
   node: Json,
@@ -150,7 +159,10 @@ function whoMentioned(
   }
   const re = pattern(m, viewer);
   const found = said
-    .filter((s): s is typeof s & { at: string } => s.at !== null && re.test(s.body))
+    .filter(
+      (s): s is typeof s & { at: string } =>
+        s.at !== null && s.at > (m.lastReadAt ?? '') && re.test(s.body),
+    )
     .map((s) => ({
       by: str(s.author?.login),
       at: s.at,
@@ -161,7 +173,7 @@ function whoMentioned(
   return first ? { by: first.by, at: first.at } : null;
 }
 
-/** The owner's unread mentions. A failed read throws: the stored ones are then kept. */
+/** The owner's unread mentions. A failed read throws: the caller keeps the stored ones. */
 export async function lookupMentions(
   ctx: CollectorContext,
   viewer: string | null,
@@ -173,11 +185,14 @@ export async function lookupMentions(
   // Without the owner's login, who mentioned them cannot be found.
   const known = viewer !== null && LOGIN.test(viewer);
   const nodes = known ? await lookup(ctx, mentions) : mentions.map(() => null);
-  const items = mentions.map((m, i): ItemInput => {
+  const items = mentions.flatMap((m, i): ItemInput[] => {
     const node = nodes[i];
     const found = node && known ? whoMentioned(node, m, viewer) : null;
+    // Read since its last mention, and unread again by a later comment that holds none: GitHub
+    // keeps the thread's reason, but there is no new mention to show.
+    if (node && known && !found && m.lastReadAt) return [];
     const repo = `${m.owner}/${m.name}`;
-    return {
+    const item: ItemInput = {
       id: mentionId(m.thread),
       kind: KIND_MENTION,
       title: m.title,
@@ -194,6 +209,7 @@ export async function lookupMentions(
         mentionedAt: found?.at ?? null,
       },
     };
+    return [item];
   });
   return {
     items,

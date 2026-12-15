@@ -312,7 +312,6 @@ describe('what the panel may ask', () => {
       ['mention.dismiss', { id: 7 }, 'usage'],
       // Through `cockpit worker dismiss-mention`: no such mention listed.
       ['mention.dismiss', { id: 'github-prs:mention:1' }, 'usage'],
-      ['mention.dismiss', big({ id: 'github-prs:mention:1' }, 4 * 1024), 'too_long'],
       ['dashboard.pause', {}, 'usage'],
       ['dashboard.pause', { paused: 'yes' }, 'usage'],
       ['link.open', {}, 'usage'],

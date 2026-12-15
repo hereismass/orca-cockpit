@@ -42,6 +42,8 @@ export interface ToReviewView {
   rest: PrView[];
   /** Mentions on no listed pull request, newest first. */
   mentions: MentionView[];
+  /** Mentions on a pull request of My work, by `PrPart.key`: shown on its row. */
+  onWork: Map<string, MentionView>;
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
@@ -73,7 +75,10 @@ export function mentionsOf(items: JsonItem[]): MentionView[] {
     .sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
 }
 
-/** `jo answered your review`, `jo replied to your 3 comments and asked again`, ... */
+/**
+ * `jo replied to your 3 comments and asked again`, `jo answered you` (the author), `sam
+ * commented` (anyone else), `jo asked you again`, ...
+ */
 function happened(pr: PrView, mention: MentionView | undefined): string {
   const b = pr.back;
   const words: string[] = [];
@@ -82,7 +87,9 @@ function happened(pr: PrView, mention: MentionView | undefined): string {
       b.replies > 0
         ? `replied to your ${b.replies === 1 ? 'comment' : `${b.replies} comments`}`
         : b.comments > 0
-          ? 'answered your review'
+          ? b.by !== null && b.by === pr.author
+            ? 'answered you'
+            : 'commented'
           : null;
     const what = said
       ? `${said}${b.askedAgain ? ' and asked again' : ''}`
@@ -99,12 +106,12 @@ function happened(pr: PrView, mention: MentionView | undefined): string {
   return words.join(' · ');
 }
 
-/** To review in its groups, and the mentions of no listed pull request. */
+/** To review in its groups, and where each mention shows. */
 export function toReviewView(
   prs: PrView[],
   mentions: MentionView[],
-  /** The pull requests of My work, by `PrPart.key`: their mentions show on their rows. */
-  work: Set<string>,
+  /** My work's rows: a mention on one of their pull requests shows there. */
+  work: { parts: { pr: { key: string } | null }[] }[],
 ): ToReviewView {
   const byKey = new Map(mentions.map((m) => [m.key, m]));
   const key = (p: PrView) => p.ref.toLowerCase();
@@ -121,8 +128,14 @@ export function toReviewView(
       });
   }
   back.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
-  const listed = new Set([...prs.map(key), ...work]);
-  return { back, rest, mentions: mentions.filter((m) => !listed.has(m.key)) };
+  const onWork = new Set(work.flatMap((r) => r.parts.flatMap((p) => (p.pr ? [p.pr.key] : []))));
+  const listed = new Set([...prs.map(key), ...onWork]);
+  return {
+    back,
+    rest,
+    mentions: mentions.filter((m) => !listed.has(m.key)),
+    onWork: new Map(mentions.filter((m) => onWork.has(m.key)).map((m) => [m.key, m])),
+  };
 }
 
 /** A Back to you row's line: what happened, and how long ago. */

@@ -10,7 +10,7 @@ import {
   type Refusal,
   refusalAdvice,
 } from './github-api.js';
-import { BACK_BODY, backToYou, backUnknown } from './github-back-to-you.js';
+import { BACK_BODY, backToYou } from './github-back-to-you.js';
 import { KIND_LINKED_PR, lookupWorkspacesAndLinked } from './github-linked.js';
 import { KIND_MENTION, lookupMentions, type MentionLookup } from './github-mentions.js';
 import {
@@ -164,18 +164,8 @@ function withDetails(
     const key = prKey(str(obj(hit.repository)?.nameWithOwner) ?? '', num(hit.number) ?? 0);
     const a = details.get(key);
     const o = extra.get(key);
-    const { reviewThreads, lastRequests, backComments, backReviews, backRequests, backCommits } =
-      (o?.status === 'found' && o.nodes[0]) || {};
     if (a?.status === 'found' && a.nodes[0])
-      hits.push({
-        ...a.nodes[0],
-        reviewThreads,
-        lastRequests,
-        backComments,
-        backReviews,
-        backRequests,
-        backCommits,
-      });
+      hits.push({ ...a.nodes[0], ...((o?.status === 'found' && o.nodes[0]) || {}) });
     else if (a?.status === 'refused') refused.push(a.refusal);
   }
   return { ...list, hits, refused };
@@ -190,21 +180,6 @@ function threadWarnings(lists: { kind: string; outcome: SearchOutcome }[]): stri
     .map(
       (pr) =>
         `${str(obj(pr.repository)?.nameWithOwner)}#${num(pr.number)} has more than ${THREADS_PAGE} review threads: only the first ${THREADS_PAGE} were counted for the comments to answer.`,
-    );
-}
-
-/** Pull requests to review too busy to tell whether they are back to the owner (`backUnknown`). */
-function backWarnings(
-  lists: { kind: string; outcome: SearchOutcome }[],
-  viewer: string | null,
-): string[] {
-  return lists
-    .filter((l) => l.kind === KIND_TO_REVIEW)
-    .flatMap((l) => l.outcome.nodes)
-    .filter((pr) => backUnknown(pr, viewer))
-    .map(
-      (pr) =>
-        `${str(obj(pr.repository)?.nameWithOwner)}#${num(pr.number)} has more comments or reviews than cockpit reads, none of them yours: whether it is back to you cannot be told.`,
     );
 }
 
@@ -326,8 +301,6 @@ export const githubPrs: Collector = {
     if (e !== null) failed.set(e, [...(failed.get(e) ?? []), 'releases']);
     const mentions = await mentionLookup;
     items.push(...mentions.items);
-    const m = mentions.error;
-    if (m !== null) failed.set(m, [...(failed.get(m) ?? []), 'mentions']);
 
     const complete = Object.fromEntries(lists.map((l) => [l.kind, l.outcome.complete]));
     const error = [...failed].map(([e, labels]) => `${labels.join(' and ')}: ${e}`).join('; ');
@@ -348,7 +321,6 @@ export const githubPrs: Collector = {
         ...lists.map((l) => l.outcome.warning),
         ...refusalWarnings(refusedOrgs, unexplained),
         ...threadWarnings(lists),
-        ...backWarnings(lists, viewer),
         ...mentions.warnings,
         own.error === null || !lists.some((l) => l.kind === KIND_WAITING)
           ? null
@@ -356,6 +328,9 @@ export const githubPrs: Collector = {
         back.error === null || !lists.some((l) => l.kind === KIND_TO_REVIEW)
           ? null
           : `Whether the pull requests to review are back to you could not be read (${back.error}); none shows as back to you until the next sync.`,
+        mentions.error === null
+          ? null
+          : `Your GitHub mentions could not be read (${mentions.error}); those shown are as last read.`,
         workspaces.error === null
           ? null
           : `The pull requests of Orca workspaces and of your tickets could not be looked up (${workspaces.error}); their last known state was kept.`,
