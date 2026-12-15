@@ -196,14 +196,15 @@ export function answerSearch(
   if (isNotifications(args)) return ok([]);
   if (isLookup(args)) {
     const known: Record<string, FakePr> = {};
-    for (const n of [...(lists.review?.nodes ?? []), ...(lists.authored?.nodes ?? [])]) {
+    const all = ['review', 'authored', 'reviewed'].flatMap((k) => lists[k]?.nodes ?? []);
+    for (const n of all) {
       const pr = n as { number?: number; repository?: { nameWithOwner?: string } } | null;
       if (pr?.repository?.nameWithOwner) known[`${pr.repository.nameWithOwner}#${pr.number}`] = pr;
     }
     return answerLookups(args, { ...known, ...prs });
   }
   const query = graphqlVars(args).query ?? '';
-  const key = ['review', 'authored'].find((k) => query.includes(`${k}: search`)) ?? '';
+  const key = ['review', 'authored', 'reviewed'].find((k) => query.includes(`${k}: search`)) ?? '';
   const errors = (b.errors ?? []).filter((e) => (e as { path?: unknown[] }).path?.[0] === key);
   const data = { viewer: lists.viewer, [key]: lists[key] };
   return {

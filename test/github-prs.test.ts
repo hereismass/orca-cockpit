@@ -23,7 +23,12 @@ import {
 } from './helpers.js';
 
 type Search = {
-  data: { viewer: Json; review: Json & { nodes: Json[] }; authored: Json & { nodes: Json[] } };
+  data: {
+    viewer: Json;
+    review: Json & { nodes: Json[] };
+    authored: Json & { nodes: Json[] };
+    reviewed: Json & { nodes: Json[] };
+  };
 };
 
 let store: Store;
@@ -62,10 +67,11 @@ describe('github-prs collector', () => {
     const run = github();
     const out = await syncOne(deps(run), githubPrs);
     expect(out).toMatchObject({ ok: true, seen: 4, appeared: 4 });
-    // One call per search, then one for the four pull requests' fields, one for the review
-    // threads of the two authored, one for what the two to review need to tell whether they are
-    // back to the owner, and one page of unread notifications (none: no mention to look up).
-    expect(run.calls).toHaveLength(6);
+    // One call per search (none reviewed and no longer asked), then one for the four pull
+    // requests' fields, one for the review threads of the two authored, one for what the two to
+    // review need to tell whether they are back to the owner, and one page of unread
+    // notifications (none: no mention to look up).
+    expect(run.calls).toHaveLength(7);
     expect(run.calls.every((c) => c.command === 'gh')).toBe(true);
     expect(run.calls.filter((c) => isNotifications(c.args))).toHaveLength(1);
     expect(
@@ -74,8 +80,9 @@ describe('github-prs collector', () => {
         .every((c) => c.args[0] === 'api' && c.args[1] === 'graphql'),
     ).toBe(true);
     const queries = run.calls.map((c) => arg(c.args, 'q')).filter((q) => q !== undefined);
-    expect(queries).toHaveLength(2);
-    expect(queries.some((q) => q.includes('review-requested:@me'))).toBe(true);
+    expect(queries).toHaveLength(3);
+    expect(queries.some((q) => q.includes(' review-requested:@me'))).toBe(true);
+    expect(queries.some((q) => q.includes('reviewed-by:@me -review-requested:@me'))).toBe(true);
     expect(queries.some((q) => q.includes('author:@me'))).toBe(true);
     // A fixed order keeps offset paging steady while PRs are updated mid-sync.
     expect(queries.every((q) => q.includes('sort:created-asc'))).toBe(true);
@@ -189,9 +196,10 @@ describe('github-prs collector', () => {
     const review = (
       login: string,
       h: number,
-      o: { body?: string; inline?: number; replies?: number } = {},
+      o: { body?: string; inline?: number; replies?: number; state?: string } = {},
     ) => ({
       submittedAt: t(h),
+      state: o.state ?? 'COMMENTED',
       body: o.body ?? '',
       author: user(login),
       comments: {
@@ -282,9 +290,34 @@ describe('github-prs collector', () => {
         },
         null,
       ],
+      [
+        // No longer asking the owner: listed (`pr_reviewed`) only while back to them.
+        'reviewed, no longer asked, and answered since',
+        {
+          reviewed: true,
+          reviews: [review('octo-dev', 1, { state: 'CHANGES_REQUESTED', body: 'Retry?' })],
+          comments: [comment(user('jo-example'), 2)],
+        },
+        back({ at: iso(2), comments: 1 }),
+      ],
+      [
+        'reviewed, no longer asked, not after an approval',
+        {
+          reviewed: true,
+          reviews: [review('octo-dev', 1, { state: 'APPROVED' })],
+          comments: [comment(user('jo-example'), 2)],
+        },
+        null,
+      ],
     ])('%s', async (_, events, expected) => {
       const body = clone(fixture('github-search.json')) as Search;
       const pr = body.data.review.nodes.find((n) => n.number === 101) as Json;
+      const reviewed = 'reviewed' in events;
+      if (reviewed) {
+        body.data.review.nodes = body.data.review.nodes.filter((n) => n !== pr);
+        body.data.review.issueCount = body.data.review.nodes.length;
+        body.data.reviewed = { issueCount: 1, nodes: [pr] };
+      }
       const conn = (nodes: unknown[] = []) => ({ totalCount: nodes.length, nodes });
       const e = events as Record<string, unknown[] | undefined>;
       pr.backComments = conn(e.comments);
@@ -292,8 +325,9 @@ describe('github-prs collector', () => {
       pr.backRequests = conn(e.requests);
       pr.backCommits = conn(e.commits);
       await syncOne(deps(github(body)), githubPrs);
-      const row = storedItems(store).find((r) => r.id.endsWith('widgets#101'));
-      expect(row?.data.backToYou).toEqual(expected);
+      const kind = reviewed ? 'pr_reviewed' : 'pr_to_review';
+      const row = storedItems(store).find((r) => r.id === `github-prs:${kind}:acme/widgets#101`);
+      expect(row?.data.backToYou ?? null).toEqual(expected);
     });
   });
 
@@ -633,9 +667,9 @@ describe('github-prs collector', () => {
       const out = await syncOne(deps(run), githubPrs);
 
       expect(out).toMatchObject({ ok: true, error: null, changed: 1, gone: 1 });
-      // The two searches, the fields and the review threads of #12, the unread notifications,
-      // then one call that looks up every missing pull request to name the org.
-      expect(run.calls).toHaveLength(6);
+      // The three searches, the fields and the review threads of #12, the unread
+      // notifications, then one call that looks up every missing pull request to name the org.
+      expect(run.calls).toHaveLength(7);
       expect(acmeRows()).toEqual(before);
       expect(rowsNow().find((r) => r.id.endsWith('dotfiles#12'))?.title).toBe(
         'Fix flaky clock test, take two',

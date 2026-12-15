@@ -7,6 +7,8 @@ import type { ItemInput } from './types.js';
 export const SOURCE = 'github-prs';
 export const KIND_TO_REVIEW = 'pr_to_review';
 export const KIND_WAITING = 'pr_waiting';
+/** An open pull request the owner reviewed, no longer asking them, that is back to them. */
+export const KIND_REVIEWED = 'pr_reviewed';
 
 export interface PrRef {
   repo: string;

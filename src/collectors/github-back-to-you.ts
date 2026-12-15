@@ -3,9 +3,10 @@ import { toIso } from '../lib/time.js';
 import { isBot, isViewer } from './github-pr-item.js';
 
 /**
- * Whether a pull request to review is back to the owner: after their last review or comment,
- * someone else (not a bot) commented or replied on it, or asked them for a review again.
- * Commits alone do not make it so; their number is told.
+ * Whether a pull request to review, or one the owner reviewed that no longer asks them, is back
+ * to the owner: after their last review or comment, someone else (not a bot) commented or
+ * replied on it, or asked them for a review again. Commits alone do not make it so; their number
+ * is told.
  */
 
 /**
@@ -17,7 +18,7 @@ export const BACK_BODY = `backComments: comments(last: 50) {
     nodes { createdAt author { __typename login } }
   }
   backReviews: reviews(last: 50) {
-    nodes { submittedAt body author { __typename login } comments(first: 50) { nodes { replyTo { id } } } }
+    nodes { submittedAt state body author { __typename login } comments(first: 50) { nodes { replyTo { id } } } }
   }
   backRequests: timelineItems(last: 20, itemTypes: [REVIEW_REQUESTED_EVENT]) {
     nodes { ... on ReviewRequestedEvent { createdAt actor { login } requestedReviewer { __typename ... on User { login } } } }
@@ -46,6 +47,7 @@ interface Event {
   by: string | null;
   mine: boolean;
   bot: boolean;
+  approved: boolean;
   comments: number;
   replies: number;
 }
@@ -57,7 +59,15 @@ function events(pr: Json, viewer: string): Event[] {
     const author = obj(c?.author);
     const by = str(author?.login);
     if (at)
-      out.push({ at, by, mine: isViewer(by, viewer), bot: isBot(author), comments: 1, replies: 0 });
+      out.push({
+        at,
+        by,
+        mine: isViewer(by, viewer),
+        bot: isBot(author),
+        approved: false,
+        comments: 1,
+        replies: 0,
+      });
   }
   for (const r of arr(obj(pr.backReviews)?.nodes).map(obj)) {
     // A pending review has no time: it is not posted yet.
@@ -73,6 +83,7 @@ function events(pr: Json, viewer: string): Event[] {
       by,
       mine: isViewer(by, viewer),
       bot: isBot(author),
+      approved: r?.state === 'APPROVED',
       comments: said ? 1 : 0,
       replies,
     });
@@ -83,17 +94,19 @@ function events(pr: Json, viewer: string): Event[] {
 /**
  * Whether it is back to the owner, and what happened since their last action. Null when it is
  * not, or when the fields were not read (`backComments` missing) or the owner is not known.
+ * `approvalEnds`: not when that last action was an approval (a pull request no longer asking
+ * them, which they are done with).
  */
-export function backToYou(pr: Json, viewer: string | null): BackToYou | null {
+export function backToYou(pr: Json, viewer: string | null, approvalEnds = false): BackToYou | null {
   if (viewer === null || !obj(pr.backComments)) return null;
   const all = events(pr, viewer);
-  // When the owner last reviewed or commented, among what was read.
-  const since = all
+  // The owner's last review or comment, among what was read.
+  const last = all
     .filter((e) => e.mine)
-    .map((e) => e.at)
-    .sort()
+    .sort((a, b) => a.at.localeCompare(b.at))
     .pop();
-  if (since === undefined) return null;
+  if (last === undefined || (approvalEnds && last.approved)) return null;
+  const since = last.at;
   const others = all
     .filter((e) => !e.mine && !e.bot && e.at > since && e.comments + e.replies > 0)
     .sort((a, b) => b.at.localeCompare(a.at));

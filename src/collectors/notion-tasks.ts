@@ -57,7 +57,7 @@ import type { Collector, CollectorContext, ItemInput } from './types.js';
  *
  * Tasks linked to a pull request to review (`data.mine: false` when not the owner's): any task,
  * whoever it is assigned to and whatever its status group, whose link property names one of the
- * pull requests `github-prs` lists to review (`pr_to_review`, read from the store). Found
+ * pull requests `github-prs` lists to review (`pr_to_review`, and `pr_reviewed`, read from the store). Found
  * without reading every task: the list behind a board's GitHub Pull Requests property (only the
  * pull requests Notion's GitHub connection has linked to a ticket, not every one) is queried
  * once per sync for the review requests' numbers ("PR Number", or the board's `prNumber`), asking for that property alone,
@@ -387,11 +387,15 @@ function pullsOfPages(rows: { data: Record<string, unknown> }[]): Map<string, Pu
   return out;
 }
 
-/** The pull requests the owner is asked to review, as `github-prs` last listed them. */
+/**
+ * The pull requests the owner is asked to review, and those they reviewed that are back to them,
+ * as `github-prs` last listed them.
+ */
 function pullsToReview(ctx: CollectorContext): PullRequest[] {
   const out = new Map<string, PullRequest>();
   for (const row of ctx.items('github-prs')) {
-    if (row.kind !== 'pr_to_review' || row.goneAt !== null) continue;
+    if ((row.kind !== 'pr_to_review' && row.kind !== 'pr_reviewed') || row.goneAt !== null)
+      continue;
     const pr = pullRequest(row.url);
     if (pr) out.set(prKey(pr), pr);
   }

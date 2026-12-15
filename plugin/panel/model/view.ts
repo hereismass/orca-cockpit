@@ -53,7 +53,10 @@ export interface PrView {
   askedAt: string | null;
   /** True when `askedAt` is when cockpit first saw the request; false when it is the PR's age. */
   askedKnown: boolean;
-  /** pr_to_review only: what happened since the owner's last review or comment, when it is back to them. */
+  /**
+   * pr_to_review and pr_reviewed: what happened since the owner's last review or comment, when
+   * it is back to them.
+   */
   back: {
     at: string;
     by: string | null;
@@ -142,7 +145,9 @@ function reviewerName(v: unknown): string[] {
 }
 
 /**
- * Review requests: by name first, then through a team; newest request first in each.
+ * Review requests: by name first, then through a team; newest request first in each. Then the
+ * pull requests the owner reviewed that no longer ask them but are back to them (`pr_reviewed`),
+ * which show under Back to you only: never asked, so with no `askedAt`.
  *
  * GitHub does not say when a review was requested, so the time cockpit last saw the request
  * appear stands in for it (`appearedAt`: its first sighting, or its return after a review, when
@@ -163,7 +168,11 @@ export function reviewRequests(items: JsonItem[], firstSyncedAt: string | null):
       };
     });
   const rank = (p: PrView) => (p.requestedFrom === 'team' ? 1 : 0);
-  return rows.sort((a, b) => rank(a) - rank(b) || byNewest(a.askedAt, b.askedAt));
+  const reviewed = items
+    .filter((i) => i.kind === 'pr_reviewed' && i.goneAt === null)
+    .map(prView)
+    .filter((p) => p.back !== null);
+  return [...rows.sort((a, b) => rank(a) - rank(b) || byNewest(a.askedAt, b.askedAt)), ...reviewed];
 }
 
 /** The owner's open pull requests that are not drafts (the status bar counts those blocked). */

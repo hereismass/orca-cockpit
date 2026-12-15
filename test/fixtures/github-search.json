@@ -1,6 +1,11 @@
 {
   "data": {
     "viewer": { "login": "octo-dev" },
+    "reviewed": {
+      "issueCount": 0,
+      "pageInfo": { "hasNextPage": false, "endCursor": null },
+      "nodes": []
+    },
     "review": {
       "issueCount": 2,
       "pageInfo": { "hasNextPage": false, "endCursor": "Y3Vyc29yOjI=" },

@@ -42,7 +42,7 @@ function linkedPrs(ctx: CollectorContext): LinkedPr[] {
   const own = ctx.items();
   const followed = new Set(
     own
-      .filter((r) => (r.kind === 'pr_waiting' || r.kind === 'pr_to_review') && r.goneAt === null)
+      .filter((r) => ['pr_waiting', 'pr_to_review', 'pr_reviewed'].includes(r.kind) && !r.goneAt)
       .map((r) => key(String(r.data.repo), Number(r.data.number))),
   );
   const workspacePrs = new Map(own.map((r) => [r.id, r]));

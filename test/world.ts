@@ -29,6 +29,7 @@ export const EMPTY_SEARCH = {
     viewer: { login: 'octo-dev' },
     review: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
     authored: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+    reviewed: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
   },
 };
 

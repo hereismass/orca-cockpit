@@ -17,6 +17,7 @@ import {
   conflicts,
   isViewer,
   itemId,
+  KIND_REVIEWED,
   KIND_TO_REVIEW,
   KIND_WAITING,
   type PrRef,
@@ -52,6 +53,7 @@ import { KIND_WORKSPACE_PR, workspacePrId } from './workspace-pr.js';
  *
  * - `pr_to_review`: review requested from the user (directly or through a team).
  * - `pr_waiting`: authored by the user.
+ * - `pr_reviewed`: reviewed by the user, no longer asking them, not theirs, and back to them.
  * - `mention`: an unread notification of a mention (`github-mentions.ts`).
  */
 
@@ -116,15 +118,20 @@ ${PR_FIELDS}`;
 const LISTS: Record<ListKey, { kind: string; label: string }> = {
   review: { kind: KIND_TO_REVIEW, label: 'review requests' },
   authored: { kind: KIND_WAITING, label: 'authored pull requests' },
+  reviewed: { kind: KIND_REVIEWED, label: 'reviewed pull requests' },
 };
 
 const prKey = (repo: string, number: number) => `${repo.toLowerCase()}#${number}`;
 
-/** `toItem`, and for a pull request to review whether it is back to the owner (`backToYou`). */
+/**
+ * `toItem`, and for a pull request to review whether it is back to the owner (`backToYou`). One
+ * they reviewed that no longer asks them is an item only while it is back to them.
+ */
 function prItem(kind: string, pr: Json, viewer: string | null): ItemInput | null {
   const item = toItem(kind, pr, viewer);
-  if (item && kind === KIND_TO_REVIEW) item.data.backToYou = backToYou(pr, viewer);
-  return item;
+  if (!item || (kind !== KIND_TO_REVIEW && kind !== KIND_REVIEWED)) return item;
+  item.data.backToYou = backToYou(pr, viewer, kind === KIND_REVIEWED);
+  return kind === KIND_REVIEWED && item.data.backToYou === null ? null : item;
 }
 
 /** `fields` of every pull request the searches found, by number, each asked once. */
@@ -187,6 +194,7 @@ export const githubPrs: Collector = {
   name: SOURCE,
   kinds: [
     KIND_TO_REVIEW,
+    KIND_REVIEWED,
     KIND_WAITING,
     KIND_WORKSPACE_PR,
     KIND_LINKED_PR,
@@ -232,7 +240,7 @@ export const githubPrs: Collector = {
     // keeps its rows as they were and fails the sync, but the other list and the workspaces
     // still refresh.
     const searches = await Promise.all(
-      (['review', 'authored'] as const).map((key) =>
+      (['review', 'authored', 'reviewed'] as const).map((key) =>
         searchList(ctx, key).then(
           (hits) => ({ key, hits, error: null }),
           (err: unknown) => ({ key, hits: null, error: messageOf(err) }),
@@ -244,7 +252,7 @@ export const githubPrs: Collector = {
     // The fields of what both found, what only the owner's own need and what only those to
     // review need, side by side; and the mentions, which need the owner's login.
     const authored = searches.find((s) => s.key === 'authored')?.hits;
-    const toReview = searches.find((s) => s.key === 'review')?.hits;
+    const others = searches.flatMap((s) => (s.key !== 'authored' && s.hits ? [s.hits] : []));
     const mentionLookup: Promise<MentionLookup & { error: string | null }> = lookupMentions(
       ctx,
       viewer,
@@ -260,7 +268,7 @@ export const githubPrs: Collector = {
     const [details, own, back] = await Promise.all([
       lookup(found, PR_BODY),
       lookup(authored ? [authored] : [], OWN_BODY),
-      lookup(toReview ? [toReview] : [], BACK_BODY),
+      lookup(others, BACK_BODY),
     ]);
     const lists: { kind: string; outcome: SearchOutcome }[] = [];
     const failed = new Map<string, string[]>();
@@ -273,7 +281,7 @@ export const githubPrs: Collector = {
         failed.set(error ?? '', [...(failed.get(error ?? '') ?? []), label]);
         continue;
       }
-      const h = withDetails(s.hits, details.map, s.key === 'review' ? back.map : own.map);
+      const h = withDetails(s.hits, details.map, s.key === 'authored' ? own.map : back.map);
       lists.push({ kind, outcome: outcome(label, h.hits, h.issueCount, h.refused) });
     }
     const items = lists
@@ -309,6 +317,8 @@ export const githubPrs: Collector = {
       items,
       covers: (row) => {
         if (row.kind === KIND_RELEASE) return releases.error === null;
+        // Without what tells whether it is back, none of them can be told gone.
+        if (row.kind === KIND_REVIEWED && back.error !== null) return false;
         if (row.kind === KIND_MENTION) return mentions.complete;
         if (row.kind === KIND_WORKSPACE_PR || row.kind === KIND_LINKED_PR) {
           return workspaces.error === null && !workspaces.refused.has(row.id);
@@ -325,7 +335,7 @@ export const githubPrs: Collector = {
         own.error === null || !lists.some((l) => l.kind === KIND_WAITING)
           ? null
           : `The review comments to answer and the review requests of your pull requests could not be read (${own.error}); they show as unknown until the next sync.`,
-        back.error === null || !lists.some((l) => l.kind === KIND_TO_REVIEW)
+        back.error === null || others.length === 0
           ? null
           : `Whether the pull requests to review are back to you could not be read (${back.error}); none shows as back to you until the next sync.`,
         mentions.error === null

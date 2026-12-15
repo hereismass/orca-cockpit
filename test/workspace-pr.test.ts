@@ -89,8 +89,8 @@ describe('the pull request of each workspace', () => {
     expect(g.ok).toBe(true);
     expect(o.ok).toBe(true);
     const gh = run.calls.filter((c) => c.command === 'gh');
-    // The two searches (nothing found), the unread notifications, and all workspaces at once.
-    expect(gh).toHaveLength(4);
+    // The three searches (nothing found), the unread notifications, and all workspaces at once.
+    expect(gh).toHaveLength(5);
     expect(gh.filter((c) => isLookup(c.args))).toHaveLength(1);
     // One `git remote` per repository (acme/widgets and secret-org/app), and one HEAD per
     // detached workspace (review-a, review-b): nothing else, each with a time limit.
