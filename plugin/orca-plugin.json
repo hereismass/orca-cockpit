@@ -21,6 +21,15 @@
         "ui": "html"
       }
     ],
+    "commands": [{ "id": "openTab", "title": "Open cockpit in a tab" }],
+    "customEditors": [
+      {
+        "id": "tab",
+        "title": "cockpit",
+        "extensions": [".cockpit"],
+        "entry": "panel/index.html"
+      }
+    ],
     "statusBarItems": [
       {
         "id": "cockpit",
