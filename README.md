@@ -92,6 +92,8 @@ After Install, `cockpit setup` fills `settings.json` one step at a time, so a pe
 8. Browser page, optional, for the panel full screen in a browser (on a second screen): `cockpit setup browser on` ([Browser page](docs/setup.md#browser-page)).
 9. After a step that wrote the file: `orca plugin restart local.cockpit`, so the panel reads it.
 
+Own window, optional: run **Open cockpit in a tab** from Orca's command palette, then pop its `cockpit` workspace out to its own window once ([cockpit in its own window](docs/panel.md#cockpit-in-its-own-window)).
+
 ## The panel
 
 From the top: work actions, Bots, Agenda, Mail, To review, My work, Ready for dev, Personal tasks and the message box. A section shows once its source is set up ([Set up](#set-up)) and has something in it; My work is always there, for its **New work** button. [Features](#features) says what each is for; here is how they behave.
@@ -106,6 +108,8 @@ From the top: work actions, Bots, Agenda, Mail, To review, My work, Ready for de
 The header is one line: an icon per source with a dot for its state (green up to date, amber late, red failed, hollow never synced), then the pause toggle and Refresh. A source whose last sync failed is red, with a line under the header saying which sync failed and when, never an empty list. The worker syncs every 10 minutes (Orca's workspaces every 2), and pauses outside `workingHours` when the settings have them. The panel follows Orca's theme, dark or light. From 900 px wide, the Agenda and Mail sit side by side, and each group's rows are in two columns.
 
 ![The panel at 1080 px, in two columns, with invented data](docs/screenshots/panel-1080.png)
+
+The same panel opens at full width as an Orca tab, from the command palette's **Open cockpit in a tab**. Pop that `cockpit` workspace out to a window of its own once, and it stays there, Orca restarts included: [cockpit in its own window](docs/panel.md#cockpit-in-its-own-window).
 
 What each part does, what it reads and writes, and when: [docs/panel.md](docs/panel.md).
 
@@ -158,7 +162,7 @@ Kinds: `pr_to_review`, `pr_waiting`, `pr_reviewed` (one you reviewed, back to yo
 
 ## How it works
 
-Collectors read GitHub, Orca's workspaces, Google Calendar and Gmail (both through Orca), Notion and Todoist, and write what they find into one SQLite file, the store. An Orca plugin (`local.cockpit`) shows the store in Orca's right sidebar: its worker runs the syncs and the panel's actions. Bots read the same store through the `cockpit` command ([Commands](#commands)). Neither opens the file: both go through `cockpit`. One owner, one Mac, no server elsewhere: the only port is the browser page's, on `127.0.0.1`, when you turn it on.
+Collectors read GitHub, Orca's workspaces, Google Calendar and Gmail (both through Orca), Notion and Todoist, and write what they find into one SQLite file, the store. An Orca plugin (`local.cockpit`) shows the store in Orca's right sidebar, and in an editor tab from its palette command: its worker runs the syncs and the panel's actions. Bots read the same store through the `cockpit` command ([Commands](#commands)). Neither opens the file: both go through `cockpit`. One owner, one Mac, no server elsewhere: the only port is the browser page's, on `127.0.0.1`, when you turn it on.
 
 ## Where the data lives
 

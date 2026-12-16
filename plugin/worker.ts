@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { BrowserKeys, browserKeysPath } from '../src/browser-keys.js';
 import { refusal } from '../src/dashboard/answer.js';
 import { type BrowserPage, startBrowserPage } from '../src/dashboard/browser-page.js';
+import { openCockpitTab } from '../src/dashboard/cockpit-tab.js';
 import { REQUESTS, startDashboard } from '../src/dashboard/dashboard.js';
 import { cockpitStore } from '../src/dashboard/store.js';
 import { createRunner } from '../src/lib/exec.js';
@@ -18,7 +19,7 @@ import { statusBarError, statusBarOf } from './status-bar';
  * enabled (its status bar item keeps it running). It is a thin adapter: everything it does is
  * the repository's own code (`src/dashboard/`), bundled in. It reaches the store only through
  * the `cockpit` command, and runs `orca`, `gh` and `git` itself. No Orca capability is needed
- * for any of it.
+ * for any of it. Its one palette command opens the same page as an editor tab (`cockpit-tab.ts`).
  */
 
 /** The PATH commands run with: Orca's (the login shell's), plus the usual folders it may lack. */
@@ -174,6 +175,16 @@ export default function activate(orca: OrcaWorkerApi): void {
       ? browser.open()
       : refusal('browser_off', 'the browser page is off: cockpit setup browser on turns it on'),
   );
+
+  // "Open cockpit in a tab", from Orca's palette: the same page, as an editor tab.
+  orca.commands.register('openTab', async () => {
+    try {
+      await openCockpitTab(run, env);
+    } catch (err) {
+      log((err as Error).message);
+      throw err;
+    }
+  });
 
   const watcher = watchStore(env, (line) => dashboard.watched(line), log);
   log(`started: node ${process.version}; settings: ${settings.path ?? 'none'}`);

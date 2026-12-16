@@ -16,6 +16,10 @@ export interface StatusBarUpdate {
 }
 
 export interface OrcaWorkerApi {
+  commands: {
+    /** Runs a palette command of the manifest's `commands`; a throw is shown to the owner. */
+    register(id: string, handler: () => unknown): { dispose(): void };
+  };
   panels: {
     /** Answers the panel's `orca.plugin.request(name)`; the answer is JSON, at most 1 MiB. */
     handle(name: string, handler: (input: unknown) => unknown): { dispose(): void };

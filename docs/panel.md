@@ -109,6 +109,19 @@ What a full sync asks: GitHub 7 `gh api graphql` calls: one per search (review r
 
 **Chat.** With a task-chat bot in the settings (`todoist.chat`, [Set up](setup.md#set-up)'s bot step), each task has **Chat**: it sends the task to that bot's Home Chat in Orca. cockpit stores a request holding the task's Todoist id alone (from the store; the panel sends only the row's id), then runs the bot's automation (`orca automations run <id>`), which runs in the bot's Home Chat; each run takes the newest request (`cockpit task-chat take`, [docs/json.md](json.md#chats-about-a-personal-task-cockpit-task-chat)), so two clicks make two runs, each with its own task, and a request whose run never started is not handed to the next click's run. The bot answers with the task's title in bold, reads the task in Todoist itself and proposes; it changes nothing without your yes. The row then says it was sent to the bot's Home Chat, until you dismiss the note or 10 minutes pass; when Orca refuses the run, it says why and the request is dropped. A request no run took within 10 minutes is dropped. None of the task's words pass through cockpit. No undo; at most 10 a minute. cockpit itself does not reach Todoist for it. Without `todoist.chat`, no button.
 
+## cockpit in its own window
+
+The same panel also opens as an editor tab, at the width of Orca's window: Orca's command palette (Cmd+J) has **Open cockpit in a tab**. It makes `cockpit/cockpit.cockpit` beside the store if it is missing (the page never reads it; Orca opens a plugin's tab only on a file), adds that `cockpit` folder to Orca as a folder project when Orca does not have it yet, and opens the file in cockpit's editor. Those are its only writes to Orca. The tab loads, updates and acts through the same worker as the panel in the sidebar, which stays as it is. A failure is shown by Orca with the step that failed (`orca repo add` or `orca plugin open`) and lands in `orca plugin logs local.cockpit`.
+
+Once, to give it a window of its own:
+
+1. Run **Open cockpit in a tab**. The main window shows the new `cockpit` workspace with the tab.
+2. Drag the `cockpit` workspace out of the sidebar to its own window (or right-click it, **Open in New Window**).
+3. In the main window, open the sidebar's filter and turn on **Hide popped-out workspaces**, so `cockpit` is not listed there.
+4. In the cockpit window, close the sidebar. Orca remembers it for that window.
+
+While that window is open, the command leaves the main window where it is: Orca raises the cockpit window instead. The window comes back when Orca restarts. Closing it puts the `cockpit` workspace back in the main window's sidebar; to have the window again, right-click it there and choose **Open in New Window** (or drag it out), then close that window's sidebar if it is open, as a new window takes the main window's.
+
 ## The browser page
 
 With `browser` in the settings ([Browser page](setup.md#browser-page)), the same panel also runs in an ordinary browser, served by the plugin's worker on `http://127.0.0.1:<port>`, for a second screen. **Open in browser**, at the foot of the panel in Orca, opens it in your browser, paired by a code that works once within 2 minutes; the page clears it from the address. A used or expired code says so, and to run `cockpit setup browser --forget` if you did not just pair. It shows on the panel in Orca only, and only while the page is on: when the port is taken, the line at the top of the panel says so instead. A failed Open in browser says why beside the button.
