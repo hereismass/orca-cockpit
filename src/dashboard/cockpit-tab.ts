@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Runner } from '../lib/exec.js';
 import { callOrca } from '../lib/orca.js';
@@ -17,6 +17,8 @@ import { storePath } from '../store/path.js';
  */
 
 const NOTE = 'This file opens cockpit in an Orca tab. cockpit never reads it.\n';
+/** Each Orca call's limit: Orca waits 30 s at most for the whole palette command. */
+const ORCA_CALL_TIMEOUT_MS = 10_000;
 
 export function tabFilePath(env: NodeJS.ProcessEnv): string {
   return join(dirname(storePath(env)), 'cockpit', 'cockpit.cockpit');
@@ -27,12 +29,18 @@ export function tabFilePath(env: NodeJS.ProcessEnv): string {
 export async function openCockpitTab(run: Runner, env: NodeJS.ProcessEnv): Promise<void> {
   const file = tabFilePath(env);
   mkdirSync(dirname(file), { recursive: true });
-  if (!existsSync(file)) writeFileSync(file, NOTE);
+  try {
+    writeFileSync(file, NOTE, { flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+  }
+  // The folder first: `plugin open` opens the file in the deepest workspace that holds it, so an
+  // ancestor folder project (the home folder, say) would otherwise take the tab.
   for (const args of [
     ['repo', 'add', '--path', dirname(file), '--kind', 'folder', '--json'],
     ['plugin', 'open', PLUGIN_KEY, '--editor', file, '--json'],
   ]) {
-    const answer = await callOrca(run, env, args);
+    const answer = await callOrca(run, env, args, ORCA_CALL_TIMEOUT_MS);
     if (!answer.ok) {
       throw new Error(`cockpit's tab did not open: orca ${args[0]} ${args[1]}: ${answer.message}`);
     }

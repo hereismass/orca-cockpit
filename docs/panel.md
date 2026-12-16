@@ -120,7 +120,7 @@ Once, to give it a window of its own:
 3. In the main window, open the sidebar's filter and turn on **Hide popped-out workspaces**, so `cockpit` is not listed there.
 4. In the cockpit window, close the sidebar. Orca remembers it for that window.
 
-While that window is open, the command leaves the main window where it is: Orca raises the cockpit window instead. The window comes back when Orca restarts. Closing it puts the `cockpit` workspace back in the main window's sidebar; to have the window again, right-click it there and choose **Open in New Window** (or drag it out), then close that window's sidebar, as a new window starts with it open.
+While that window is open, the command leaves the main window where it is: Orca raises the cockpit window instead. The window comes back when Orca restarts. Closing it puts the `cockpit` workspace back in the main window's sidebar; to have the window again, right-click it there and choose **Open in New Window** (or drag it out), then close that window's sidebar if it is open, as a new window takes the main window's.
 
 ## The browser page
 
