@@ -140,7 +140,7 @@ export function Work({
       sharedNames([
         ...reviews.map((p) => p.repo),
         ...waiting.map((w) => w.pr.repo),
-        ...[...work.rows, ...work.hidden].flatMap((r) =>
+        ...[...work.rows, ...work.hidden, ...work.waiting].flatMap((r) =>
           r.parts.flatMap((p) => [
             ...(p.pr ? [p.pr.repo] : []),
             ...p.workspaces.flatMap((w) => (w.pr?.repo ? [w.pr.repo] : [])),
@@ -154,6 +154,7 @@ export function Work({
     quiet &&
     reviews.length === 0 &&
     waiting.length === 0 &&
+    work.waiting.length === 0 &&
     toReview.mentions.length === 0 &&
     work.rows.length === 0 &&
     ready.length === 0;
@@ -163,6 +164,7 @@ export function Work({
         prs={reviews}
         view={toReview}
         waiting={waiting}
+        theirs={work.waiting}
         further={more}
         reviews={reviewing}
         workspaces={work.inReview}

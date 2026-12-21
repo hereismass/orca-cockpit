@@ -529,7 +529,6 @@ export function workspaceItem(w: Ws): ItemInput {
             number: w.pr.number,
             url: prUrl,
             title: w.pr.title ?? null,
-            author: w.pr.mine === false ? 'sol-v' : null,
             mine: w.pr.mine ?? null,
             state: w.pr.state,
             isDraft: false,

@@ -358,7 +358,9 @@ export function MyWork({
   const count = view.rows.length;
   // A removal whose row is gone although its folder is still on disk: said by name, so the
   // missing row is not taken for removed.
-  const listed = new Set([...view.rows, ...view.hidden].flatMap(rowWorkspaces).map((w) => w.id));
+  const listed = new Set(
+    [...view.rows, ...view.hidden, ...view.waiting].flatMap(rowWorkspaces).map((w) => w.id),
+  );
   for (const w of view.inReview.values()) listed.add(w.id);
   const unsure = ctl.removals.filter((r) => r.state === 'unknown' && !listed.has(r.workspaceId));
   // Main checkouts and folders, once listed, under their repository's heading too.

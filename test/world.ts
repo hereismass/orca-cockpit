@@ -59,7 +59,6 @@ export function pr(
     baseRefName: 'main',
     repository: { nameWithOwner: repo },
     headRepository: { nameWithOwner: repo },
-    author: { login: 'octo-dev' },
     viewerDidAuthor: true,
     ...extra,
   };

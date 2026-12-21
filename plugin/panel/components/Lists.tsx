@@ -9,9 +9,10 @@ import { copiedNote, type ReviewView, reviewMarker, startedNote } from '../model
 import type { TaskView } from '../model/tasks';
 import type { PrView, WorkspaceView } from '../model/view';
 import type { WaitingRow } from '../model/waiting';
+import type { WorkRow } from '../model/work';
 import { DoneNote, Section, Split } from './bits';
 import { MentionRow } from './Mentions';
-import { WorkspacePlace } from './MyWork';
+import { WorkRowItem, WorkspacePlace } from './MyWork';
 import { Block, GroupRow, PartLine, Place, PrPlace, RepoGroupItem, TicketLine } from './Row';
 import type { TicketAction } from './StartWork';
 import { type WorkspaceControl, WorkspaceControls, WorkspaceNotes } from './WorkspaceControls';
@@ -75,7 +76,7 @@ function ReviewRow({
   group: string | null;
   /** In Back to you: what happened since the owner's last review or comment. */
   back?: string;
-  /** In Waiting on author: the owner's verdict, and whether it is a workspace's alone. */
+  /** In Waiting on author: the owner's verdict. */
   waiting?: WaitingRow;
   /** Further workspaces on the pull request: a line each, as on a block of My work. */
   more: WorkspaceView[];
@@ -112,10 +113,7 @@ function ReviewRow({
     });
   };
   // Orca lists no agent, or did not say: Copy prompt, next to Show, to look before acting.
-  // A workspace's alone has no row on the worker's side: Show is its workspace's, as in My work,
-  // and there is no pull request to review, so no prompt to copy.
-  const alone = waiting?.alone ?? null;
-  const noAgent = alone === null && (review?.state === 'no_agent' || review?.state === 'unknown');
+  const noAgent = review?.state === 'no_agent' || review?.state === 'unknown';
   const describedBy = actions.ready ? undefined : 'review-no-key';
   // The same as Show on My work (Orca switches to the workspace), asked by the pull request.
   const showInOrca = review && (
@@ -181,8 +179,8 @@ function ReviewRow({
                 w={workspace}
                 now={now}
                 ctl={ctl}
-                offerShow={alone !== null}
-                ownShow={alone === null ? showInOrca : undefined}
+                offerShow={false}
+                ownShow={showInOrca}
                 describedBy="review-no-key"
               />
             )}
@@ -226,13 +224,11 @@ function ReviewRow({
               url={p.url}
               name={prName(sameRepo(p.repo, group) ? null : p.repo, p.number, shared)}
               fullName={p.ref}
-              states={alone ? [alone] : prStates(p)}
+              states={prStates(p)}
             />
           }
         />
-        {workspace && (
-          <WorkspaceNotes w={workspace} now={now} ctl={ctl} offerShow={alone !== null} />
-        )}
+        {workspace && <WorkspaceNotes w={workspace} now={now} ctl={ctl} offerShow={false} />}
         {more.map((w) => (
           <Fragment key={w.id}>
             <PartLine
@@ -277,6 +273,7 @@ export function ToReview({
   prs,
   view,
   waiting,
+  theirs,
   further,
   reviews,
   workspaces,
@@ -294,6 +291,8 @@ export function ToReview({
   view: ToReviewView;
   /** Waiting on author (`workLists`): not counted, folded until opened. */
   waiting: WaitingRow[];
+  /** Then rows of workspaces on other people's pull requests alone, as My work draws them. */
+  theirs: WorkRow[];
   /** Further workspaces on a row's pull request, by its id (`workLists`'s `more`). */
   further: Map<string, WorkspaceView[]>;
   reviews: Map<string, ReviewView>;
@@ -315,7 +314,8 @@ export function ToReview({
   const [showAll, setShowAll] = useState(false);
   const [showWaiting, setShowWaiting] = useState(false);
   const groups = useMemo(() => byRepo(view.rest, (p) => p.repo, projects), [view.rest, projects]);
-  if (prs.length === 0 && view.mentions.length === 0 && waiting.length === 0) return null;
+  const folded = waiting.length + theirs.length;
+  if (prs.length === 0 && view.mentions.length === 0 && folded === 0) return null;
   const more = view.rest.length - TO_REVIEW_SHOWN;
   const row = (p: PrView, group: string | null, back?: string, waiting?: WaitingRow) => (
     <ReviewRow
@@ -395,7 +395,7 @@ export function ToReview({
             </button>
           </li>
         )}
-        {waiting.length > 0 && (
+        {folded > 0 && (
           <li className="repo-group">
             <h3 className="repo-head">
               <button
@@ -409,12 +409,21 @@ export function ToReview({
                 Waiting on author
                 <span className="count">
                   {' · '}
-                  {waiting.length}
-                  <span className="visually-hidden"> {waiting.length === 1 ? 'row' : 'rows'}</span>
+                  {folded}
+                  <span className="visually-hidden"> {folded === 1 ? 'row' : 'rows'}</span>
                 </span>
               </button>
             </h3>
-            {showWaiting && <Split rows={waiting.map((w) => row(w.pr, null, undefined, w))} />}
+            {showWaiting && (
+              <Split
+                rows={[
+                  ...waiting.map((w) => row(w.pr, null, undefined, w)),
+                  ...theirs.map((r) => (
+                    <WorkRowItem key={r.id} row={r} now={now} ctl={ctl} shared={shared} />
+                  )),
+                ]}
+              />
+            )}
           </li>
         )}
       </ul>

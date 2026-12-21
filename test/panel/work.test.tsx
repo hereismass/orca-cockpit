@@ -659,9 +659,14 @@ describe('Waiting on author', () => {
     const l = lists(items);
     const ws = (id: string) =>
       [l.work.inReview.get(id), ...(l.more.get(id) ?? [])].map((w) => w?.title).filter(Boolean);
-    expect(
-      l.waiting.map((w) => `${w.pr.ref} ${w.alone ?? w.verdict} ${ws(w.pr.id).join(',') || '-'}`),
-    ).toEqual(waitingRows);
+    // The reviewed rows, then the workspaces' alone, as My work draws them.
+    const theirs = l.work.waiting.flatMap((r) =>
+      r.parts.map((p) => `${p.pr?.ref} ${p.pr?.states} ${p.workspaces.map((w) => w.title)}`),
+    );
+    expect([
+      ...l.waiting.map((w) => `${w.pr.ref} ${w.verdict} ${ws(w.pr.id).join(',') || '-'}`),
+      ...theirs,
+    ]).toEqual(waitingRows);
     expect(
       l.work.rows.flatMap((r) => [
         ...r.tasks.map((t) => t.title),

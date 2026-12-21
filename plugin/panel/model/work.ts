@@ -8,10 +8,10 @@ import {
 import type { JsonItem } from './contract.js';
 import { type PrState, prStates } from './places.js';
 import { type RepoProjects, repoProjects } from './repos.js';
-import { type ReviewView, reviewState, reviewsOf } from './review.js';
+import { type ReviewView, reviewsOf } from './review.js';
 import { keyOf, prKey, reviewTasks, type TaskView, tasksOf, text } from './tasks.js';
 import { type PrView, prView, type WorkspaceView, workspaceView } from './view.js';
-import { othersWorkspaces, reviewedOf, type WaitingRow, workspaceRow } from './waiting.js';
+import { othersWorkspaces, reviewedOf, type WaitingRow } from './waiting.js';
 
 const rec = (v: unknown): Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -99,6 +99,8 @@ export const rowWorkspaces = (row: WorkRow): WorkspaceView[] =>
 
 export interface MyWorkView {
   rows: WorkRow[];
+  /** Rows of workspaces on other people's pull requests alone (`others`): Waiting on author's. */
+  waiting: WorkRow[];
   /** Main checkouts with no agent, folders that are not git: shown on demand. */
   hidden: WorkRow[];
   mainCount: number;
@@ -138,17 +140,22 @@ class Groups {
   }
 }
 
+/** What GitHub last said of a pull request not followed as open. */
+type Said = { repo: string; state: PrState | null; title: string | null };
+
 const GH_STATE: Record<string, PrState> = { merged: 'merged', closed: 'closed', open: 'open' };
 
 /**
  * @param reviewWorkspaces the workspace each listed "To review" row shows, by that pull
  *   request's id (`reviewsOf`'s answer).
  * @param onReview the tasks "To review" shows (`reviewTasks`): not listed here.
+ * @param others workspaces on other people's pull requests no To review row holds (`waiting.ts`).
  */
 export function myWork(
   items: JsonItem[],
   reviewWorkspaces: Map<string, { workspaceId: string }> = new Map(),
   onReview: ReadonlySet<string> = new Set(),
+  others: ReadonlySet<string> = new Set(),
 ): MyWorkView {
   const live = items.filter((i) => i.goneAt === null);
   const prsByUrl = new Map<string, PrView>();
@@ -166,12 +173,12 @@ export function myWork(
   }
   const reviewOf = new Map([...reviewWorkspaces].map(([prId, r]) => [r.workspaceId, prId]));
   /** What GitHub last said of a pull request not followed as open, and how it writes its repo. */
-  const said = new Map<string, { repo: string; state: PrState | null }>();
+  const said = new Map<string, Said>();
   const saw = (v: Record<string, unknown>, state: unknown) => {
     const k = keyOf(v);
     if (!k || said.has(k)) return;
     const s = state === 'open' && v.isDraft === true ? 'draft' : (GH_STATE[String(state)] ?? null);
-    said.set(k, { repo: String(v.repo), state: s });
+    said.set(k, { repo: String(v.repo), state: s, title: text(v.title, 300) });
   };
 
   // What Orca's link from a workspace is checked against: the owner's open pull requests, and
@@ -292,8 +299,13 @@ export function myWork(
   });
 
   const kindOf = (r: WorkRow) => r.parts[0]?.workspaces[0]?.noCleanUp;
+  const theirs = (r: WorkRow) => {
+    const ws = rowWorkspaces(r);
+    return r.tasks.length === 0 && ws.length > 0 && ws.every((w) => others.has(w.id));
+  };
   return {
-    rows: rows.sort(byActivity),
+    rows: rows.filter((r) => !theirs(r)).sort(byActivity),
+    waiting: rows.filter(theirs).sort(byActivity),
     hidden: hidden.sort(byActivity),
     mainCount: hidden.filter((r) => kindOf(r) === 'main_checkout').length,
     notGitCount: hidden.filter((r) => kindOf(r) === 'not_git').length,
@@ -315,7 +327,7 @@ const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 function prPart(
   key: string,
   open: PrView | null,
-  said: { repo: string; state: PrState | null } | undefined,
+  said: Said | undefined,
   on: { item: JsonItem }[],
 ): PrPart {
   const at = key.lastIndexOf('#');
@@ -332,7 +344,7 @@ function prPart(
     ref: `${repo}#${number}`,
     url: open?.url ?? (REPO.test(repo) ? `https://github.com/${repo}/pull/${number}` : null),
     open,
-    title: open?.title ?? text(linked?.title, 300),
+    title: open?.title ?? text(linked?.title, 300) ?? said?.title ?? null,
     states: open ? prStates(open) : said?.state ? [said.state] : [],
   };
 }
@@ -380,22 +392,15 @@ export function workLists(
     for (const w of [t.startWork?.workspace, t.tie?.workspace]) if (w) held.add(w);
   const listed = [...reviews, ...kept.map((r) => r.pr)];
   const more = new Map<string, string[]>();
-  const alone: WaitingRow[] = [];
+  const others = new Set<string>();
   for (const ws of othersWorkspaces(items, held)) {
     const on = listed.find(
       (p) => p.number !== null && isReviewWorkspace({ ...p, number: p.number }, ws.data),
     );
     if (on) more.set(on.id, [...(more.get(on.id) ?? []), ws.id]);
-    else {
-      const row = workspaceRow(ws);
-      reviewing.set(row.pr.id, { workspaceId: ws.id, title: ws.title, ...reviewState(ws) });
-      listed.push(row.pr);
-      alone.push(row);
-    }
+    else others.add(ws.id);
   }
-  const waiting = [...kept, ...alone].sort((a, b) =>
-    (b.pr.updatedAt ?? '').localeCompare(a.pr.updatedAt ?? ''),
-  );
+  const waiting = kept.sort((a, b) => (b.pr.updatedAt ?? '').localeCompare(a.pr.updatedAt ?? ''));
   const tasks = reviewTasks(reviews, items);
   // A ticket on one of the owner's own pull requests stays on that row of My work.
   const placed = new Set([...tasks.values()].flat().map((t) => t.id));
@@ -408,7 +413,7 @@ export function workLists(
   }
   const onReview = new Set([...tasks.values()].flat().map((t) => t.id));
   const extra = [...more.values()].flat().map((id) => [`more:${id}`, { workspaceId: id }] as const);
-  const work = myWork(items, new Map([...reviewing, ...extra]), onReview);
+  const work = myWork(items, new Map([...reviewing, ...extra]), onReview, others);
   const views = new Map(
     [...more].map(([id, ws]) => [id, ws.flatMap((w) => work.inReview.get(`more:${w}`) ?? [])]),
   );

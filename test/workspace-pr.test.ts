@@ -106,7 +106,6 @@ describe('the pull request of each workspace', () => {
       number: 41,
       url: 'https://github.com/acme/widgets/pull/41',
       title: 'Example change 41',
-      author: 'octo-dev',
       mine: true,
       state: 'merged',
       isDraft: false,

@@ -25,7 +25,7 @@ import {
  */
 
 const FIELDS =
-  'number title url state isDraft createdAt updatedAt mergedAt closedAt headRefName headRefOid baseRefName repository { nameWithOwner } headRepository { nameWithOwner } author { login } viewerDidAuthor';
+  'number title url state isDraft createdAt updatedAt mergedAt closedAt headRefName headRefOid baseRefName repository { nameWithOwner } headRepository { nameWithOwner } viewerDidAuthor';
 
 type Lookup = 'linked' | 'branch' | 'commit' | 'none';
 
@@ -282,7 +282,6 @@ function prItem(ws: ItemRow, lookup: Lookup, pr: Json, commit: string | null): I
       repo,
       number,
       isDraft: bool(pr.isDraft),
-      author: str(obj(pr.author)?.login),
       // Whose it is decides where a workspace on it is listed, merged or closed too.
       mine: bool(pr.viewerDidAuthor),
       mergedAt: toIso(pr.mergedAt),
