@@ -29,7 +29,7 @@ function base(id: string, kind: string, over: Partial<JsonItem>): JsonItem {
 }
 
 export function pr(
-  kind: 'pr_to_review' | 'pr_waiting',
+  kind: 'pr_to_review' | 'pr_waiting' | 'pr_reviewed',
   repo: string,
   number: number,
   over: Partial<JsonItem> = {},

@@ -188,6 +188,40 @@ describe('github-prs collector', () => {
     expect(row?.data.reviewDecision).toBe(decision);
   });
 
+  it.each([
+    ['approved', ['APPROVED'], ['APPROVED'], [], 'approved'],
+    // GitHub's latest review per person is then the comment; the approval still stands.
+    ['approved, then commented', ['COMMENTED'], ['APPROVED'], [], 'approved'],
+    ['changes asked', ['CHANGES_REQUESTED'], ['CHANGES_REQUESTED'], [], 'changes_requested'],
+    ['only commented', ['COMMENTED'], [], [], 'commented'],
+    ['an approval dismissed', ['DISMISSED'], [], [], null],
+    ['asked again by name', ['APPROVED'], ['APPROVED'], ['octo-dev'], null],
+  ])(
+    "keeps a pull request reviewed with the owner's standing verdict: %s",
+    async (_, latest, opinionated, asked, verdict) => {
+      const body = clone(fixture('github-search.json')) as Search;
+      const pr = body.data.review.nodes.find((n) => n.number === 101) as Json;
+      body.data.review.nodes = body.data.review.nodes.filter((n) => n !== pr);
+      body.data.review.issueCount = body.data.review.nodes.length;
+      body.data.reviewed = { issueCount: 1, nodes: [pr] };
+      const mine = (states: string[]) => ({
+        nodes: states.map((state) => ({ state, author: { login: 'octo-dev' } })),
+      });
+      pr.latestReviews = mine(latest);
+      pr.latestOpinionatedReviews = mine(opinionated);
+      pr.reviewRequests = {
+        nodes: asked.map((login) => ({ requestedReviewer: { __typename: 'User', login } })),
+      };
+      await syncOne(deps(github(body)), githubPrs);
+      const row = storedItems(store).find(
+        (r) => r.id === 'github-prs:pr_reviewed:acme/widgets#101',
+      );
+      // Kept whether or not it is back to the owner: the panel's Waiting on author.
+      expect(row?.data.backToYou).toBeNull();
+      expect(row?.data.myReview).toBe(verdict);
+    },
+  );
+
   describe('back to you', () => {
     const t = (h: number) => `2026-11-24T1${h}:00:00Z`;
     const iso = (h: number) => `2026-11-24T1${h}:00:00.000Z`;
@@ -291,7 +325,7 @@ describe('github-prs collector', () => {
         null,
       ],
       [
-        // No longer asking the owner: listed (`pr_reviewed`) only while back to them.
+        // No longer asking the owner (`pr_reviewed`): back to them as one to review is.
         'reviewed, no longer asked, and answered since',
         {
           reviewed: true,

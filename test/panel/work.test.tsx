@@ -572,3 +572,60 @@ describe('a review workspace’s agent, on its row', () => {
     expect(reviewState(started)).toEqual({ state: 'working', agent: 'opencode' });
   });
 });
+
+describe('Waiting on author', () => {
+  const REPO = 'acme/widgets';
+  const reviewed = (n: number, myReview: string, data: Record<string, unknown> = {}) =>
+    pr('pr_reviewed', REPO, n, {}, { myReview, backToYou: null, ...data });
+  const others = (n: number, state = 'open') => ({ ...ghPr(REPO, n, state), mine: false });
+  const answer = {
+    at: daysAgo(0.1),
+    by: 'jo',
+    comments: 1,
+    replies: 0,
+    askedAgain: false,
+    commits: 0,
+  };
+
+  it.each<[string, JsonItem[], string[], string[]]>([
+    [
+      'changes asked, no workspace: listed while open',
+      [reviewed(1, 'changes_requested')],
+      [`${REPO}#1 you asked for changes -`],
+      [],
+    ],
+    ['approved, no workspace: not listed', [reviewed(2, 'approved')], [], []],
+    [
+      'approved, its review workspace still there: listed with it, not in My work',
+      [reviewed(3, 'approved'), workspace('rev', { pr: others(3) })],
+      [`${REPO}#3 you approved rev`],
+      [],
+    ],
+    [
+      'back to you: under Back to you, not here, its workspace with it',
+      [reviewed(4, 'commented', { backToYou: answer }), workspace('rev', { pr: others(4) })],
+      [],
+      [],
+    ],
+    [
+      'merged, a workspace left: listed as merged until cleaned up, not in My work',
+      [workspace('left', { pr: others(5, 'merged') })],
+      [`${REPO}#5 merged left`],
+      [],
+    ],
+    [
+      'the owner’s own merged pull request: its workspace stays in My work',
+      [workspace('mine', { pr: { ...ghPr(REPO, 6, 'merged'), mine: true } })],
+      [],
+      ['mine'],
+    ],
+  ])('%s', (_, items, waitingRows, inMyWork) => {
+    const l = lists(items);
+    expect(
+      l.waiting.map(
+        (w) => `${w.pr.ref} ${w.alone ?? w.verdict} ${l.work.inReview.get(w.pr.id)?.title ?? '-'}`,
+      ),
+    ).toEqual(waitingRows);
+    expect(l.work.rows.flatMap(rowWorkspaces).map((w) => w.title)).toEqual(inMyWork);
+  });
+});

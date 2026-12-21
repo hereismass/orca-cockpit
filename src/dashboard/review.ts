@@ -432,8 +432,8 @@ export class Reviewer {
   }
 
   /**
-   * The `pr_to_review` row this id names, or the `pr_reviewed` one (back to the owner, under
-   * Back to you), exactly (`cockpit show <kind>`).
+   * The `pr_to_review` row this id names, or the `pr_reviewed` one (under Back to you or
+   * Waiting on author), exactly (`cockpit show <kind>`).
    */
   private async prRow(id: string, opts: { allowGone?: boolean } = {}): Promise<JsonItem> {
     const kind = ['pr_to_review', 'pr_reviewed'].find(

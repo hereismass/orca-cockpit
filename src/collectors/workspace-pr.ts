@@ -75,6 +75,11 @@ export interface WorkspacePr {
   repo: string | null;
   number: number | null;
   url: string | null;
+  title: string | null;
+  /** Its author's login; null for a deleted account, or before GitHub was asked again. */
+  author: string | null;
+  /** The owner authored it; null when not known yet. */
+  mine: boolean | null;
   /** `open`, `merged` or `closed`, as GitHub says. */
   state: string | null;
   isDraft: boolean | null;
@@ -103,6 +108,9 @@ export function prOf(
     repo: str(d.repo),
     number: num(d.number),
     url: row.url,
+    title: row.title,
+    author: str(d.author),
+    mine: typeof d.mine === 'boolean' ? d.mine : null,
     state: row.state,
     isDraft: typeof d.isDraft === 'boolean' ? d.isDraft : null,
     mergedAt: str(d.mergedAt),

@@ -44,6 +44,7 @@ import {
   type Pr,
   prItem,
   READY,
+  REVIEWED,
   readyItem,
   reviewWs,
   TASKS,
@@ -192,12 +193,21 @@ function collectors(clock: () => number, final: boolean): Collector[] {
   return [
     {
       name: 'github-prs',
-      kinds: ['pr_to_review', 'pr_waiting', 'workspace_pr', 'linked_pr', 'release', 'mention'],
+      kinds: [
+        'pr_to_review',
+        'pr_waiting',
+        'pr_reviewed',
+        'workspace_pr',
+        'linked_pr',
+        'release',
+        'mention',
+      ],
       async sync() {
         return {
           items: [
             ...TO_REVIEW.filter(seenBy).map((p) => prItem('pr_to_review', p)),
             ...MINE.filter(seenBy).map((p) => prItem('pr_waiting', p)),
+            ...REVIEWED.filter(seenBy).map((p) => prItem('pr_reviewed', p)),
             ...MENTIONS,
             // The pull requests the tickets link to: none without Notion.
             ...(has('notion') ? linkedItems() : []),

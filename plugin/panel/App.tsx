@@ -124,7 +124,10 @@ export function Work({
         <span className="visually-hidden">: {ticket.taskId ?? ticket.title}</span>
       </button>
     );
-  const { reviewing, tasks, work } = useMemo(() => workLists(reviews, items), [reviews, items]);
+  const { reviewing, tasks, waiting, work } = useMemo(
+    () => workLists(reviews, items),
+    [reviews, items],
+  );
   // The unread mentions: on a listed pull request's row, else To review's Mentions group.
   const toReview = useMemo(
     () => toReviewView(reviews, mentionsOf(items), work.rows),
@@ -136,6 +139,7 @@ export function Work({
     () =>
       sharedNames([
         ...reviews.map((p) => p.repo),
+        ...waiting.map((w) => w.pr.repo),
         ...[...work.rows, ...work.hidden].flatMap((r) =>
           r.parts.flatMap((p) => [
             ...(p.pr ? [p.pr.repo] : []),
@@ -143,12 +147,13 @@ export function Work({
           ]),
         ),
       ]),
-    [reviews, work],
+    [reviews, waiting, work],
   );
   // So that a new install with nothing to show reads as working, not as broken.
   const nothing =
     quiet &&
     reviews.length === 0 &&
+    waiting.length === 0 &&
     toReview.mentions.length === 0 &&
     work.rows.length === 0 &&
     ready.length === 0;
@@ -157,6 +162,7 @@ export function Work({
       <ToReview
         prs={reviews}
         view={toReview}
+        waiting={waiting}
         reviews={reviewing}
         workspaces={work.inReview}
         projects={work.projects}
