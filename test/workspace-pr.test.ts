@@ -105,6 +105,8 @@ describe('the pull request of each workspace', () => {
       repo: 'acme/widgets',
       number: 41,
       url: 'https://github.com/acme/widgets/pull/41',
+      title: 'Example change 41',
+      mine: true,
       state: 'merged',
       isDraft: false,
       mergedAt: '2026-11-24T10:00:00.000Z',

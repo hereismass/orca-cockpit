@@ -7,7 +7,7 @@ import type { ItemInput } from './types.js';
 export const SOURCE = 'github-prs';
 export const KIND_TO_REVIEW = 'pr_to_review';
 export const KIND_WAITING = 'pr_waiting';
-/** An open pull request the owner reviewed, no longer asking them, that is back to them. */
+/** An open pull request the owner reviewed, not theirs, no longer asking them. */
 export const KIND_REVIEWED = 'pr_reviewed';
 
 export interface PrRef {
@@ -173,6 +173,24 @@ function reviewDecision(
   return standing ? decision : 'review_required';
 }
 
+/**
+ * The owner's review as it stands: `approved` or `changes_requested` while GitHub counts it
+ * (`latestOpinionatedReviews`: a later comment does not undo it, a dismissal does), else
+ * `commented`. Null when their latest review was dismissed, when they are asked to review again,
+ * or when the owner is not known: no verdict stands then.
+ */
+function myReview(pr: Json, requests: ReviewRequest[], viewer: string | null): string | null {
+  if (viewer === null) return null;
+  if (requests.some((r) => r.type === 'user' && isViewer(r.login, viewer))) return null;
+  const mine = (field: string) =>
+    arr(obj(pr[field])?.nodes)
+      .map(obj)
+      .find((r) => isViewer(str(obj(r?.author)?.login), viewer));
+  if (lower(mine('latestReviews')?.state) === 'dismissed') return null;
+  const state = lower(mine('latestOpinionatedReviews')?.state);
+  return state === 'approved' || state === 'changes_requested' ? state : 'commented';
+}
+
 /** Maps one GraphQL PullRequest node to an item of `kind`. */
 export function toItem(kind: string, pr: Json, viewer: string | null): ItemInput | null {
   const repo = str(obj(pr.repository)?.nameWithOwner);
@@ -204,6 +222,7 @@ export function toItem(kind: string, pr: Json, viewer: string | null): ItemInput
     const direct = requests.some((r) => r.type === 'user' && isViewer(r.login, viewer));
     data.requestedFrom = direct ? 'user' : 'team';
   }
+  if (kind === KIND_REVIEWED) data.myReview = myReview(pr, requests, viewer);
   if (kind === KIND_WAITING) {
     data.threadsToAnswer = threadsToAnswer(pr, viewer);
     data.reviewRequestedAt = lastRequestedAt(pr, requests);

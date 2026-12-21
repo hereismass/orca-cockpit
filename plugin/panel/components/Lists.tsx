@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { type ActionResult, doneNoteOver, NOT_ANSWERING } from '../model/actions';
 import { backLine, type ToReviewView } from '../model/back';
 import type { ReviewPromptText, ReviewShow, ReviewStart } from '../model/contract';
@@ -8,8 +8,11 @@ import { byRepo, type RepoProjects, sameRepo } from '../model/repos';
 import { copiedNote, type ReviewView, reviewMarker, startedNote } from '../model/review';
 import type { TaskView } from '../model/tasks';
 import type { PrView, WorkspaceView } from '../model/view';
-import { DoneNote, Section } from './bits';
+import type { WaitingRow } from '../model/waiting';
+import type { WorkRow } from '../model/work';
+import { DoneNote, Section, Split } from './bits';
 import { MentionRow } from './Mentions';
+import { WorkRowItem, WorkspacePlace } from './MyWork';
 import { Block, GroupRow, PartLine, Place, PrPlace, RepoGroupItem, TicketLine } from './Row';
 import type { TicketAction } from './StartWork';
 import { type WorkspaceControl, WorkspaceControls, WorkspaceNotes } from './WorkspaceControls';
@@ -53,6 +56,8 @@ function ReviewRow({
   shared,
   group,
   back,
+  waiting,
+  more,
 }: {
   p: PrView;
   review: ReviewView | undefined;
@@ -71,6 +76,10 @@ function ReviewRow({
   group: string | null;
   /** In Back to you: what happened since the owner's last review or comment. */
   back?: string;
+  /** In Waiting on author: the owner's verdict. */
+  waiting?: WaitingRow;
+  /** Further workspaces on the pull request: a line each, as on a block of My work. */
+  more: WorkspaceView[];
 }) {
   const canAct = actions.ready && !note?.busy;
   const start = async () => {
@@ -126,12 +135,12 @@ function ReviewRow({
     review &&
     `Review workspace ${review.title}${review.agent ? `, ${review.agent}` : ''}: ${reviewMarker(review).label}`;
   const asked = age(p.askedAt, now);
-  const from = [p.author, asked, p.requestedFrom === 'team' ? 'via team' : null]
+  const from = [p.author, asked, p.requestedFrom === 'team' ? 'via team' : null, waiting?.verdict]
     .filter(Boolean)
     .join(' · ');
   const fromFull = `${p.author ? `From ${p.author}` : 'Author not known'}${
     asked ? `, ${asked} ${p.askedKnown ? 'since the request was first seen' : 'since opened'}` : ''
-  }${p.requestedFrom === 'team' ? ', asked through a team' : ''}`;
+  }${p.requestedFrom === 'team' ? ', asked through a team' : ''}${waiting?.verdict ? `, ${waiting.verdict}` : ''}`;
   return (
     <GroupRow
       tickets={
@@ -220,6 +229,23 @@ function ReviewRow({
           }
         />
         {workspace && <WorkspaceNotes w={workspace} now={now} ctl={ctl} offerShow={false} />}
+        {more.map((w) => (
+          <Fragment key={w.id}>
+            <PartLine
+              left={<WorkspacePlace w={w} named now={now} />}
+              actions={
+                <WorkspaceControls
+                  w={w}
+                  now={now}
+                  ctl={ctl}
+                  offerShow
+                  describedBy="review-no-key"
+                />
+              }
+            />
+            <WorkspaceNotes w={w} now={now} ctl={ctl} offerShow name />
+          </Fragment>
+        ))}
         {note?.at
           ? !doneNoteOver(note.at, now) &&
             note.tone !== 'bad' && (
@@ -240,12 +266,15 @@ const TO_REVIEW_SHOWN = 5;
 
 /**
  * The pull requests waiting for the owner's review: first those back to them, then the mentions
- * of them on nothing listed, both in full, then the others by repository. Not shown at all when
- * there are none.
+ * of them on nothing listed, both in full, then the others by repository, and last, folded, those
+ * waiting on their author. Not shown at all when there are none.
  */
 export function ToReview({
   prs,
   view,
+  waiting,
+  theirs,
+  further,
   reviews,
   workspaces,
   projects,
@@ -260,6 +289,12 @@ export function ToReview({
   prs: PrView[];
   /** `prs` in Back to you and the rest, and the Mentions group (`toReviewView`). */
   view: ToReviewView;
+  /** Waiting on author (`workLists`): not counted, folded until opened. */
+  waiting: WaitingRow[];
+  /** Then rows of workspaces on other people's pull requests alone, as My work draws them. */
+  theirs: WorkRow[];
+  /** Further workspaces on a row's pull request, by its id (`workLists`'s `more`). */
+  further: Map<string, WorkspaceView[]>;
   reviews: Map<string, ReviewView>;
   /** Each review workspace, by its pull request's id (`MyWorkView.inReview`). */
   workspaces: Map<string, WorkspaceView>;
@@ -277,10 +312,12 @@ export function ToReview({
 }) {
   const [notes, setNotes] = useState<Record<string, RowNote | undefined>>({});
   const [showAll, setShowAll] = useState(false);
+  const [showWaiting, setShowWaiting] = useState(false);
   const groups = useMemo(() => byRepo(view.rest, (p) => p.repo, projects), [view.rest, projects]);
-  if (prs.length === 0 && view.mentions.length === 0) return null;
+  const folded = waiting.length + theirs.length;
+  if (prs.length === 0 && view.mentions.length === 0 && folded === 0) return null;
   const more = view.rest.length - TO_REVIEW_SHOWN;
-  const row = (p: PrView, group: string | null, back?: string) => (
+  const row = (p: PrView, group: string | null, back?: string, waiting?: WaitingRow) => (
     <ReviewRow
       key={p.id}
       p={p}
@@ -296,6 +333,8 @@ export function ToReview({
       shared={shared}
       group={group}
       {...(back ? { back } : {})}
+      {...(waiting ? { waiting } : {})}
+      more={further.get(p.id) ?? []}
     />
   );
   // The limit counts rows in the groups' order, not headings: a group past it is not shown.
@@ -303,7 +342,7 @@ export function ToReview({
     groups.flatMap((g) => g.rows).slice(0, showAll ? undefined : TO_REVIEW_SHOWN),
   );
   return (
-    <Section id="to-review" title="To review" count={prs.length} stale={stale}>
+    <Section id="to-review" title="To review" count={prs.length || undefined} stale={stale}>
       <ul className="list">
         {view.back.length > 0 && (
           <RepoGroupItem
@@ -354,6 +393,37 @@ export function ToReview({
             >
               {showAll ? 'Show fewer' : `Show ${more} more`}
             </button>
+          </li>
+        )}
+        {folded > 0 && (
+          <li className="repo-group">
+            <h3 className="repo-head">
+              <button
+                type="button"
+                className="link fold"
+                aria-expanded={showWaiting}
+                title="Other people's pull requests you reviewed or have a workspace on, now up to their author: one you approved, or one merged or closed, stays only while your workspace is on it"
+                onClick={() => setShowWaiting((v) => !v)}
+              >
+                <span aria-hidden="true">{showWaiting ? '▾ ' : '▸ '}</span>
+                Waiting on author
+                <span className="count">
+                  {' · '}
+                  {folded}
+                  <span className="visually-hidden"> {folded === 1 ? 'row' : 'rows'}</span>
+                </span>
+              </button>
+            </h3>
+            {showWaiting && (
+              <Split
+                rows={[
+                  ...waiting.map((w) => row(w.pr, null, undefined, w)),
+                  ...theirs.map((r) => (
+                    <WorkRowItem key={r.id} row={r} now={now} ctl={ctl} shared={shared} />
+                  )),
+                ]}
+              />
+            )}
           </li>
         )}
       </ul>

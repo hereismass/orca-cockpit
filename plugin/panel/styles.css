@@ -557,6 +557,11 @@ h2 .count {
   font-weight: 400;
   color: var(--text-muted);
 }
+/* Waiting on author's heading folds its rows: a heading still, not a link's colour. */
+.repo-head .fold {
+  color: inherit;
+  font-weight: inherit;
+}
 .title {
   font-weight: 500;
   overflow-wrap: anywhere;

@@ -52,7 +52,7 @@ const NO_CLEAN_UP_WORDS = {
  * (a main checkout): the agent comes first, so a narrow place cuts the label, not the agent. Its
  * project and branch are in its tooltip.
  */
-function WorkspacePlace({ w, named, now }: { w: WorkspaceView; named: boolean; now: Date }) {
+export function WorkspacePlace({ w, named, now }: { w: WorkspaceView; named: boolean; now: Date }) {
   const agent = agentWords(w, now) || 'agent not known';
   const kind = w.noCleanUp ? NO_CLEAN_UP_WORDS[w.noCleanUp] : null;
   const words = [agent, kind].filter(Boolean).join(' · ');
@@ -358,7 +358,9 @@ export function MyWork({
   const count = view.rows.length;
   // A removal whose row is gone although its folder is still on disk: said by name, so the
   // missing row is not taken for removed.
-  const listed = new Set([...view.rows, ...view.hidden].flatMap(rowWorkspaces).map((w) => w.id));
+  const listed = new Set(
+    [...view.rows, ...view.hidden, ...view.waiting].flatMap(rowWorkspaces).map((w) => w.id),
+  );
   for (const w of view.inReview.values()) listed.add(w.id);
   const unsure = ctl.removals.filter((r) => r.state === 'unknown' && !listed.has(r.workspaceId));
   // Main checkouts and folders, once listed, under their repository's heading too.

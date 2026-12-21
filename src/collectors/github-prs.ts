@@ -53,7 +53,7 @@ import { KIND_WORKSPACE_PR, workspacePrId } from './workspace-pr.js';
  *
  * - `pr_to_review`: review requested from the user (directly or through a team).
  * - `pr_waiting`: authored by the user.
- * - `pr_reviewed`: reviewed by the user, no longer asking them, not theirs, and back to them.
+ * - `pr_reviewed`: reviewed by the user, no longer asking them, not theirs.
  * - `mention`: an unread notification of a mention (`github-mentions.ts`).
  */
 
@@ -69,6 +69,7 @@ const PR_BODY = `
     nodes { requestedReviewer { __typename ... on User { login name } ... on Team { slug name organization { login } } } }
   }
   latestReviews(first: 30) { nodes { state author { login } } }
+  latestOpinionatedReviews(first: 30) { nodes { state author { login } } }
   commits(last: 1) {
     nodes { commit { statusCheckRollup { state contexts(first: 1) {
       totalCount
@@ -123,15 +124,12 @@ const LISTS: Record<ListKey, { kind: string; label: string }> = {
 
 const prKey = (repo: string, number: number) => `${repo.toLowerCase()}#${number}`;
 
-/**
- * `toItem`, and for a pull request to review whether it is back to the owner (`backToYou`). One
- * they reviewed that no longer asks them is an item only while it is back to them.
- */
+/** `toItem`, and for a pull request to review whether it is back to the owner (`backToYou`). */
 function prItem(kind: string, pr: Json, viewer: string | null): ItemInput | null {
   const item = toItem(kind, pr, viewer);
   if (!item || (kind !== KIND_TO_REVIEW && kind !== KIND_REVIEWED)) return item;
   item.data.backToYou = backToYou(pr, viewer, kind === KIND_REVIEWED);
-  return kind === KIND_REVIEWED && item.data.backToYou === null ? null : item;
+  return item;
 }
 
 /** `fields` of every pull request the searches found, by number, each asked once. */
@@ -317,8 +315,6 @@ export const githubPrs: Collector = {
       items,
       covers: (row) => {
         if (row.kind === KIND_RELEASE) return releases.error === null;
-        // Without what tells whether it is back, none of them can be told gone.
-        if (row.kind === KIND_REVIEWED && back.error !== null) return false;
         if (row.kind === KIND_MENTION) return mentions.complete;
         if (row.kind === KIND_WORKSPACE_PR || row.kind === KIND_LINKED_PR) {
           return workspaces.error === null && !workspaces.refused.has(row.id);

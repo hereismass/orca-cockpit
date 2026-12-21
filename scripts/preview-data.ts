@@ -28,6 +28,8 @@ export interface Pr {
   toAnswer?: number;
   /** Mine only: the reviewers asked and not answered yet, and how long since the last ask. */
   waiting?: { on: { login: string; name: string | null; team?: boolean }[]; since: number };
+  /** Reviewed only: my review as it stands (`data.myReview`). */
+  myReview?: 'approved' | 'changes_requested' | 'commented';
   /** To review only: back to me since my last review or comment (`data.backToYou`). */
   back?: {
     ago: number;
@@ -102,6 +104,29 @@ export const TO_REVIEW: Pr[] = [
     author: 'ada-m',
     seen: 9 * DAY,
     opened: 10 * DAY,
+  },
+];
+
+/** Reviewed by me, no longer asking me, not back to me: To review's Waiting on author. */
+export const REVIEWED: Pr[] = [
+  {
+    repo: 'northwind/atlas',
+    number: 396,
+    title: 'Label rivers along their path',
+    author: 'jun-p',
+    seen: 5 * DAY,
+    opened: 6 * DAY,
+    myReview: 'changes_requested',
+  },
+  {
+    repo: 'northwind/ledger',
+    number: 70,
+    title: 'Name the import batches',
+    author: 'ada-m',
+    seen: 2 * DAY,
+    opened: 3 * DAY,
+    myReview: 'approved',
+    review: 'approved',
   },
 ];
 
@@ -184,7 +209,7 @@ export function headRefOf(p: Pr): string {
   return `${p.author}/${slug}`;
 }
 
-export function prItem(kind: 'pr_to_review' | 'pr_waiting', p: Pr): ItemInput {
+export function prItem(kind: 'pr_to_review' | 'pr_waiting' | 'pr_reviewed', p: Pr): ItemInput {
   return {
     id: `github-prs:${kind}:${p.repo}#${p.number}`,
     kind,
@@ -226,6 +251,7 @@ export function prItem(kind: 'pr_to_review' | 'pr_waiting', p: Pr): ItemInput {
               : null,
           }
         : {}),
+      ...(kind === 'pr_reviewed' ? { myReview: p.myReview ?? null, backToYou: null } : {}),
       ...(kind === 'pr_waiting'
         ? {
             threadsToAnswer: p.toAnswer ?? 0,
@@ -275,7 +301,15 @@ export const MENTIONS: ItemInput[] = (
 export interface Ws {
   name: string;
   project: string;
-  pr?: { repo: string; number: number; state: string; draft?: boolean; title?: string };
+  pr?: {
+    repo: string;
+    number: number;
+    state: string;
+    draft?: boolean;
+    title?: string;
+    /** Mine on GitHub (`data.pr.mine`); not said: not known yet. */
+    mine?: boolean;
+  };
   agent?: { type: string; working?: boolean; idle: number };
   unread?: boolean;
   /** Uncommitted changes: the stand-in `orca worktree rm` refuses it without `--force`. */
@@ -292,11 +326,11 @@ export interface Ws {
 
 /** A review workspace as the Review action makes it: on the pull request's own branch. */
 export function reviewWs(repo: string, number: number, agent: Ws['agent'], unread = false): Ws {
-  const p = TO_REVIEW.find((x) => x.repo === repo && x.number === number) as Pr;
+  const p = [...TO_REVIEW, ...REVIEWED].find((x) => x.repo === repo && x.number === number) as Pr;
   return {
     name: `review-pr-${number}`,
     project: repo.split('/')[1] as string,
-    pr: { repo, number, state: 'open' },
+    pr: { repo, number, state: 'open', mine: false },
     branch: headRefOf(p),
     ...(agent ? { agent } : {}),
     unread,
@@ -310,6 +344,22 @@ export const WORKSPACES: Ws[] = [
   reviewWs('northwind/ledger', 77, { type: 'opencode', idle: 40 * 60_000 }, true),
   // Its agent never started: the row offers Copy prompt.
   reviewWs('northwind/ledger', 61, undefined),
+  // Approved, its review workspace still there: Waiting on author until cleaned up.
+  reviewWs('northwind/ledger', 70, { type: 'opencode', idle: 2 * DAY }),
+  // Someone else's, merged since my review: Waiting on author, marked merged, until cleaned up.
+  {
+    name: 'review-pr-388',
+    project: 'atlas',
+    pr: {
+      repo: 'northwind/atlas',
+      number: 388,
+      state: 'merged',
+      title: 'Smooth the zoom animation',
+      mine: false,
+    },
+    agent: { type: 'opencode', idle: 3 * DAY },
+    active: 3 * DAY,
+  },
   {
     name: 'zoom-shortcuts',
     project: 'atlas',
@@ -478,6 +528,8 @@ export function workspaceItem(w: Ws): ItemInput {
             repo: w.pr.repo,
             number: w.pr.number,
             url: prUrl,
+            title: w.pr.title ?? null,
+            mine: w.pr.mine ?? null,
             state: w.pr.state,
             isDraft: false,
             mergedAt: null,

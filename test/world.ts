@@ -59,6 +59,7 @@ export function pr(
     baseRefName: 'main',
     repository: { nameWithOwner: repo },
     headRepository: { nameWithOwner: repo },
+    viewerDidAuthor: true,
     ...extra,
   };
 }
