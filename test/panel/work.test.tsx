@@ -619,13 +619,54 @@ describe('Waiting on author', () => {
       [],
       ['mine'],
     ],
+    [
+      'one pull request, one row: a further workspace on it is another block of that row',
+      [
+        reviewed(7, 'commented'),
+        workspace('a', { pr: others(7) }),
+        workspace('b', { pr: others(7) }, { updatedAt: daysAgo(2) }),
+        workspace('c', { pr: others(8, 'merged') }),
+        workspace('d', { pr: others(8, 'merged') }, { updatedAt: daysAgo(2) }),
+      ],
+      [`${REPO}#7 you commented a,b`, `${REPO}#8 merged c,d`],
+      [],
+    ],
+    [
+      'a workspace Start work tied to the owner’s ticket stays with it in My work',
+      [
+        task(
+          'Helping',
+          [],
+          {},
+          { startWork: { repo: REPO, phase: 'done', workspace: workspace('helped').id } },
+        ),
+        workspace('helped', { pr: others(9) }),
+      ],
+      [],
+      ['Helping', 'helped'],
+    ],
+    [
+      'the owner’s ticket on their own pull request and a reviewed one stays on their row',
+      [
+        task('Split', [`${REPO}#10`, `${REPO}#11`]),
+        pr('pr_waiting', REPO, 10),
+        reviewed(11, 'changes_requested'),
+      ],
+      [`${REPO}#11 you asked for changes -`],
+      ['Split'],
+    ],
   ])('%s', (_, items, waitingRows, inMyWork) => {
     const l = lists(items);
+    const ws = (id: string) =>
+      [l.work.inReview.get(id), ...(l.more.get(id) ?? [])].map((w) => w?.title).filter(Boolean);
     expect(
-      l.waiting.map(
-        (w) => `${w.pr.ref} ${w.alone ?? w.verdict} ${l.work.inReview.get(w.pr.id)?.title ?? '-'}`,
-      ),
+      l.waiting.map((w) => `${w.pr.ref} ${w.alone ?? w.verdict} ${ws(w.pr.id).join(',') || '-'}`),
     ).toEqual(waitingRows);
-    expect(l.work.rows.flatMap(rowWorkspaces).map((w) => w.title)).toEqual(inMyWork);
+    expect(
+      l.work.rows.flatMap((r) => [
+        ...r.tasks.map((t) => t.title),
+        ...rowWorkspaces(r).map((w) => w.title),
+      ]),
+    ).toEqual(inMyWork);
   });
 });

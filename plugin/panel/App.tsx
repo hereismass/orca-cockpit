@@ -124,7 +124,7 @@ export function Work({
         <span className="visually-hidden">: {ticket.taskId ?? ticket.title}</span>
       </button>
     );
-  const { reviewing, tasks, waiting, work } = useMemo(
+  const { reviewing, tasks, waiting, more, work } = useMemo(
     () => workLists(reviews, items),
     [reviews, items],
   );
@@ -163,6 +163,7 @@ export function Work({
         prs={reviews}
         view={toReview}
         waiting={waiting}
+        further={more}
         reviews={reviewing}
         workspaces={work.inReview}
         projects={work.projects}

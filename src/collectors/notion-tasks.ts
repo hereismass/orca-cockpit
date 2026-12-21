@@ -388,8 +388,8 @@ function pullsOfPages(rows: { data: Record<string, unknown> }[]): Map<string, Pu
 }
 
 /**
- * The pull requests the owner is asked to review, and those they reviewed that are back to them,
- * as `github-prs` last listed them.
+ * The pull requests the owner is asked to review, and the open ones they reviewed that no longer
+ * ask them (back to them or waiting on their author), as `github-prs` last listed them.
  */
 function pullsToReview(ctx: CollectorContext): PullRequest[] {
   const out = new Map<string, PullRequest>();

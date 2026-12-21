@@ -1,5 +1,10 @@
 import { isBotHome } from '../../../src/cleanup-rule.js';
-import { holdsPr, type ReviewTarget, repoOfPrUrl } from '../../../src/review-rule.js';
+import {
+  holdsPr,
+  isReviewWorkspace,
+  type ReviewTarget,
+  repoOfPrUrl,
+} from '../../../src/review-rule.js';
 import type { JsonItem } from './contract.js';
 import { type PrState, prStates } from './places.js';
 import { type RepoProjects, repoProjects } from './repos.js';
@@ -101,7 +106,10 @@ export interface MyWorkView {
   hidden: WorkRow[];
   mainCount: number;
   notGitCount: number;
-  /** The review workspaces left out, by the id of the "To review" pull request they belong to. */
+  /**
+   * The review workspaces left out, by the id of the "To review" pull request they belong to; a
+   * further one on it by `more:<its id>` (`workLists`).
+   */
   inReview: Map<string, WorkspaceView>;
   /** Each repository's Orca project, from every workspace, for both sections' headings. */
   projects: RepoProjects;
@@ -351,9 +359,10 @@ function othersReviews(reviews: PrView[], items: JsonItem[]): PrView[] {
 /**
  * "To review"'s review workspaces and tasks, its Waiting on author group, and "My work", as the
  * panel shows them: each review request from someone else, and each pull request the owner
- * reviewed, shows its review workspace (`reviewsOf`) and the tasks linked to it (`reviewTasks`);
- * a workspace on someone else's pull request that none of them holds is a Waiting on author row
- * of its own; My work lists everything else.
+ * reviewed, shows its review workspace (`reviewsOf`), its further workspaces (`more`) and the
+ * tasks linked to it (`reviewTasks`); a workspace on someone else's pull request that none of
+ * them holds, and no ticket of the owner's is tied to, is a Waiting on author row of its own; My
+ * work lists everything else.
  */
 export function workLists(
   reviews: PrView[],
@@ -362,6 +371,8 @@ export function workLists(
   reviewing: Map<string, ReviewView>;
   tasks: Map<string, TaskView[]>;
   waiting: WaitingRow[];
+  /** Further workspaces on a To review row's pull request, by its id: one row per pull request. */
+  more: Map<string, WorkspaceView[]>;
   work: MyWorkView;
 } {
   const reviewed = reviewedOf(items, reviews);
@@ -372,15 +383,47 @@ export function workLists(
   // An approval asks nothing more of the owner: listed only while their workspace is on it.
   const kept = reviewed.filter((r) => r.verdict !== 'you approved' || reviewing.has(r.pr.id));
   const held = new Set([...reviewing.values()].map((r) => r.workspaceId));
-  const alone = othersWorkspaces(items, held).map((ws) => {
-    const row = workspaceRow(ws);
-    reviewing.set(row.pr.id, { workspaceId: ws.id, title: ws.title, ...reviewState(ws) });
-    return row;
-  });
+  // Start work or Add ticket tied it to a ticket of the owner's: it stays with it in My work.
+  for (const t of tasksOf(items).filter((x) => x.mine))
+    for (const w of [t.startWork?.workspace, t.tie?.workspace]) if (w) held.add(w);
+  const listed = [...reviews, ...kept.map((r) => r.pr)];
+  const more = new Map<string, string[]>();
+  const alone: WaitingRow[] = [];
+  for (const ws of othersWorkspaces(items, held)) {
+    const on = listed.find(
+      (p) => p.number !== null && isReviewWorkspace({ ...p, number: p.number }, ws.data),
+    );
+    if (on) more.set(on.id, [...(more.get(on.id) ?? []), ws.id]);
+    else {
+      const row = workspaceRow(ws);
+      reviewing.set(row.pr.id, { workspaceId: ws.id, title: ws.title, ...reviewState(ws) });
+      listed.push(row.pr);
+      alone.push(row);
+    }
+  }
   const waiting = [...kept, ...alone].sort((a, b) =>
     (b.pr.updatedAt ?? '').localeCompare(a.pr.updatedAt ?? ''),
   );
-  const tasks = reviewTasks([...reviews, ...kept.map((r) => r.pr)], items);
+  const tasks = reviewTasks(reviews, items);
+  // A ticket on one of the owner's own pull requests stays on that row of My work.
+  const placed = new Set([...tasks.values()].flat().map((t) => t.id));
+  const own = new Set(
+    items.flatMap((i) =>
+      i.kind === 'pr_waiting' && i.goneAt === null ? (keyOf(i.data) ?? []) : [],
+    ),
+  );
+  for (const [id, ts] of reviewTasks(
+    kept.map((r) => r.pr),
+    items,
+  )) {
+    const left = ts.filter((t) => !placed.has(t.id) && !t.prs.some((k) => own.has(k)));
+    if (left.length > 0) tasks.set(id, left);
+  }
   const onReview = new Set([...tasks.values()].flat().map((t) => t.id));
-  return { reviewing, tasks, waiting, work: myWork(items, reviewing, onReview) };
+  const extra = [...more.values()].flat().map((id) => [`more:${id}`, { workspaceId: id }] as const);
+  const work = myWork(items, new Map([...reviewing, ...extra]), onReview);
+  const views = new Map(
+    [...more].map(([id, ws]) => [id, ws.flatMap((w) => work.inReview.get(`more:${w}`) ?? [])]),
+  );
+  return { reviewing, tasks, waiting, more: views, work };
 }

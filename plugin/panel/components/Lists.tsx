@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { type ActionResult, doneNoteOver, NOT_ANSWERING } from '../model/actions';
 import { backLine, type ToReviewView } from '../model/back';
 import type { ReviewPromptText, ReviewShow, ReviewStart } from '../model/contract';
@@ -11,6 +11,7 @@ import type { PrView, WorkspaceView } from '../model/view';
 import type { WaitingRow } from '../model/waiting';
 import { DoneNote, Section, Split } from './bits';
 import { MentionRow } from './Mentions';
+import { WorkspacePlace } from './MyWork';
 import { Block, GroupRow, PartLine, Place, PrPlace, RepoGroupItem, TicketLine } from './Row';
 import type { TicketAction } from './StartWork';
 import { type WorkspaceControl, WorkspaceControls, WorkspaceNotes } from './WorkspaceControls';
@@ -55,6 +56,7 @@ function ReviewRow({
   group,
   back,
   waiting,
+  more = [],
 }: {
   p: PrView;
   review: ReviewView | undefined;
@@ -75,6 +77,8 @@ function ReviewRow({
   back?: string;
   /** In Waiting on author: the owner's verdict, and whether it is a workspace's alone. */
   waiting?: WaitingRow;
+  /** Further workspaces on the pull request: a line each, as on a block of My work. */
+  more?: WorkspaceView[];
 }) {
   const canAct = actions.ready && !note?.busy;
   const start = async () => {
@@ -108,7 +112,10 @@ function ReviewRow({
     });
   };
   // Orca lists no agent, or did not say: Copy prompt, next to Show, to look before acting.
-  const noAgent = review?.state === 'no_agent' || review?.state === 'unknown';
+  // A workspace's alone has no row on the worker's side: Show is its workspace's, as in My work,
+  // and there is no pull request to review, so no prompt to copy.
+  const alone = waiting?.alone ?? null;
+  const noAgent = alone === null && (review?.state === 'no_agent' || review?.state === 'unknown');
   const describedBy = actions.ready ? undefined : 'review-no-key';
   // The same as Show on My work (Orca switches to the workspace), asked by the pull request.
   const showInOrca = review && (
@@ -133,8 +140,6 @@ function ReviewRow({
   const from = [p.author, asked, p.requestedFrom === 'team' ? 'via team' : null, waiting?.verdict]
     .filter(Boolean)
     .join(' · ');
-  // A workspace's alone has no row on the worker's side: Show is its workspace's, as in My work.
-  const alone = waiting?.alone ?? null;
   const fromFull = `${p.author ? `From ${p.author}` : 'Author not known'}${
     asked ? `, ${asked} ${p.askedKnown ? 'since the request was first seen' : 'since opened'}` : ''
   }${p.requestedFrom === 'team' ? ', asked through a team' : ''}${waiting?.verdict ? `, ${waiting.verdict}` : ''}`;
@@ -228,6 +233,23 @@ function ReviewRow({
         {workspace && (
           <WorkspaceNotes w={workspace} now={now} ctl={ctl} offerShow={alone !== null} />
         )}
+        {more.map((w) => (
+          <Fragment key={w.id}>
+            <PartLine
+              left={<WorkspacePlace w={w} named now={now} />}
+              actions={
+                <WorkspaceControls
+                  w={w}
+                  now={now}
+                  ctl={ctl}
+                  offerShow
+                  describedBy="review-no-key"
+                />
+              }
+            />
+            <WorkspaceNotes w={w} now={now} ctl={ctl} offerShow name />
+          </Fragment>
+        ))}
         {note?.at
           ? !doneNoteOver(note.at, now) &&
             note.tone !== 'bad' && (
@@ -255,6 +277,7 @@ export function ToReview({
   prs,
   view,
   waiting = [],
+  further = new Map(),
   reviews,
   workspaces,
   projects,
@@ -271,6 +294,8 @@ export function ToReview({
   view: ToReviewView;
   /** Waiting on author (`workLists`): not counted, folded until opened. */
   waiting?: WaitingRow[];
+  /** Further workspaces on a row's pull request, by its id (`workLists`'s `more`). */
+  further?: Map<string, WorkspaceView[]>;
   reviews: Map<string, ReviewView>;
   /** Each review workspace, by its pull request's id (`MyWorkView.inReview`). */
   workspaces: Map<string, WorkspaceView>;
@@ -309,6 +334,7 @@ export function ToReview({
       group={group}
       {...(back ? { back } : {})}
       {...(waiting ? { waiting } : {})}
+      more={further.get(p.id) ?? []}
     />
   );
   // The limit counts rows in the groups' order, not headings: a group past it is not shown.
@@ -316,7 +342,7 @@ export function ToReview({
     groups.flatMap((g) => g.rows).slice(0, showAll ? undefined : TO_REVIEW_SHOWN),
   );
   return (
-    <Section id="to-review" title="To review" count={prs.length} stale={stale}>
+    <Section id="to-review" title="To review" count={prs.length || undefined} stale={stale}>
       <ul className="list">
         {view.back.length > 0 && (
           <RepoGroupItem
@@ -376,7 +402,7 @@ export function ToReview({
                 type="button"
                 className="link fold"
                 aria-expanded={showWaiting}
-                title="Pull requests you reviewed, waiting on their author: shown until merged or closed, and an approved, merged or closed one only while your workspace is on it"
+                title="Other people's pull requests you reviewed or have a workspace on, now up to their author: one you approved, or one merged or closed, stays only while your workspace is on it"
                 onClick={() => setShowWaiting((v) => !v)}
               >
                 <span aria-hidden="true">{showWaiting ? '▾ ' : '▸ '}</span>
