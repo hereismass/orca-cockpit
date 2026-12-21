@@ -13,8 +13,11 @@ import { type PrView, prView } from './view.js';
  *   a workspace of theirs is on it, from what GitHub last said of that workspace's pull request
  *   (`data.pr`, whose `mine` says whose it is).
  *
- * A workspace on someone else's pull request is never a row of My work: it is on its To review
- * row, or on a row of its own here.
+ * A workspace on someone else's pull request is never a row of My work of its own: it is on its
+ * pull request's To review row (a further one as another line of it, `more`: one row per pull
+ * request), or on a row of its own here; one Start work or Add ticket tied to a ticket of the
+ * owner's stays with that ticket in My work. A ticket of the owner's that also links one of their
+ * own pull requests stays on that row of My work. `workLists` (`work.ts`) applies this.
  */
 
 /** The owner's review as it stands, in the words the row says it. */

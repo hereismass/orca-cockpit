@@ -56,7 +56,7 @@ function ReviewRow({
   group,
   back,
   waiting,
-  more = [],
+  more,
 }: {
   p: PrView;
   review: ReviewView | undefined;
@@ -78,7 +78,7 @@ function ReviewRow({
   /** In Waiting on author: the owner's verdict, and whether it is a workspace's alone. */
   waiting?: WaitingRow;
   /** Further workspaces on the pull request: a line each, as on a block of My work. */
-  more?: WorkspaceView[];
+  more: WorkspaceView[];
 }) {
   const canAct = actions.ready && !note?.busy;
   const start = async () => {
@@ -276,8 +276,8 @@ const TO_REVIEW_SHOWN = 5;
 export function ToReview({
   prs,
   view,
-  waiting = [],
-  further = new Map(),
+  waiting,
+  further,
   reviews,
   workspaces,
   projects,
@@ -293,9 +293,9 @@ export function ToReview({
   /** `prs` in Back to you and the rest, and the Mentions group (`toReviewView`). */
   view: ToReviewView;
   /** Waiting on author (`workLists`): not counted, folded until opened. */
-  waiting?: WaitingRow[];
+  waiting: WaitingRow[];
   /** Further workspaces on a row's pull request, by its id (`workLists`'s `more`). */
-  further?: Map<string, WorkspaceView[]>;
+  further: Map<string, WorkspaceView[]>;
   reviews: Map<string, ReviewView>;
   /** Each review workspace, by its pull request's id (`MyWorkView.inReview`). */
   workspaces: Map<string, WorkspaceView>;

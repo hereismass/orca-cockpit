@@ -30,9 +30,8 @@ const rec = (v: unknown): Record<string, unknown> =>
  *   ones, or one linked to a ticket, `linked_pr`, merged or closed too), while the workspace is
  *   on that branch. A main checkout is grouped by Orca's link alone, as GitHub is not asked about
  *   it. Orca's link to any other pull request is not followed: its branch is not known, so the
- *   link cannot be checked. A pull request under "To review" is listed there only: another
- *   workspace on it is a row of its own under Waiting on author (`waiting.ts`), or here until
- *   GitHub has said whose the pull request is;
+ *   link cannot be checked. A pull request under "To review" is listed there only, with its
+ *   workspaces (`waiting.ts` says where a workspace on someone else's pull request goes);
  * - Start work: a ticket and the workspace it made (`data.startWork.workspace`), and the pull
  *   request that workspace last pointed to (`linked_pr`, `data.startedFor`);
  * - Add ticket: a ticket and the block it was added to (`data.tie`: its workspace, its pull
@@ -43,10 +42,8 @@ const rec = (v: unknown): Record<string, unknown> =>
  *
  * A ticket (`task`, from `notion-tasks`) is listed only when it is the owner's (`data.mine`) and
  * not linked to a pull request under "To review", where it is shown instead (`reviewTasks`). A
- * review workspace (someone else's pull request) belongs to its "To review" row (`inReview`; see
- * `othersReviews`), Waiting on author's once the review is posted (`waiting.ts`), and is left out
- * here. Bots' homes are not listed here: they are the Bots line
- * (`bots.ts`). Folders that are not git and main checkouts with no agent on them are never
+ * review workspace is left out here (`inReview`; `waiting.ts`). Bots' homes are not listed here:
+ * they are the Bots line (`bots.ts`). Folders that are not git and main checkouts with no agent on them are never
  * grouped: they are rows of their own, listed on demand (`hidden`). A main checkout Orca lists
  * an agent on is listed like any workspace.
  *
@@ -345,24 +342,13 @@ function prPart(
  * (GitHub can ask the owner to review their own through a team). A workspace on one of those
  * is the owner's work, under its row here, not a review workspace.
  */
-function othersReviews(reviews: PrView[], items: JsonItem[]): PrView[] {
-  const key = (repo: string, n: number | null) => `${repo.toLowerCase()}#${n}`;
-  const mine = new Set(
-    items
-      .filter((i) => i.kind === 'pr_waiting' && i.goneAt === null)
-      .map(prView)
-      .map((p) => key(p.repo, p.number)),
-  );
-  return reviews.filter((p) => !mine.has(key(p.repo, p.number)));
+function othersReviews(reviews: PrView[], own: ReadonlySet<string>): PrView[] {
+  return reviews.filter((p) => !own.has(prKey(p.repo, p.number)));
 }
 
 /**
  * "To review"'s review workspaces and tasks, its Waiting on author group, and "My work", as the
- * panel shows them: each review request from someone else, and each pull request the owner
- * reviewed, shows its review workspace (`reviewsOf`), its further workspaces (`more`) and the
- * tasks linked to it (`reviewTasks`); a workspace on someone else's pull request that none of
- * them holds, and no ticket of the owner's is tied to, is a Waiting on author row of its own; My
- * work lists everything else.
+ * panel shows them, by the rule in `waiting.ts`: My work lists everything else.
  */
 export function workLists(
   reviews: PrView[],
@@ -376,8 +362,14 @@ export function workLists(
   work: MyWorkView;
 } {
   const reviewed = reviewedOf(items, reviews);
+  /** The owner's open pull requests, by `prKey`. */
+  const own = new Set(
+    items.flatMap((i) =>
+      i.kind === 'pr_waiting' && i.goneAt === null ? (keyOf(i.data) ?? []) : [],
+    ),
+  );
   const reviewing = reviewsOf(
-    othersReviews([...reviews, ...reviewed.map((r) => r.pr)], items),
+    othersReviews([...reviews, ...reviewed.map((r) => r.pr)], own),
     items,
   );
   // An approval asks nothing more of the owner: listed only while their workspace is on it.
@@ -407,11 +399,6 @@ export function workLists(
   const tasks = reviewTasks(reviews, items);
   // A ticket on one of the owner's own pull requests stays on that row of My work.
   const placed = new Set([...tasks.values()].flat().map((t) => t.id));
-  const own = new Set(
-    items.flatMap((i) =>
-      i.kind === 'pr_waiting' && i.goneAt === null ? (keyOf(i.data) ?? []) : [],
-    ),
-  );
   for (const [id, ts] of reviewTasks(
     kept.map((r) => r.pr),
     items,

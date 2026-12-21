@@ -128,17 +128,6 @@ export const REVIEWED: Pr[] = [
     myReview: 'approved',
     review: 'approved',
   },
-  // Approved, with no workspace left: nothing asked of me, so not listed.
-  {
-    repo: 'northwind/ledger',
-    number: 68,
-    title: 'Retry a failed upload once',
-    author: 'river-k',
-    seen: 5 * DAY,
-    opened: 5 * DAY,
-    myReview: 'approved',
-    review: 'approved',
-  },
 ];
 
 export const MINE: Pr[] = [
